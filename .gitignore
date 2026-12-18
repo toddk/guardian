@@ -1,0 +1,12 @@
+.venv/
+.local/
+.env
+config/guardian.yaml
+data/
+*.db*
+*.sqlite*
+__pycache__/
+.*_cache/
+node_modules/
+dist/
+.DS_Store

@@ -1,0 +1,33 @@
+x-guardian: &guardian
+  build: .
+  image: guardian:local
+  volumes:
+    - guardian-data:/app/data
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+
+services:
+  migrate:
+    <<: *guardian
+    command: ["alembic", "upgrade", "head"]
+    network_mode: none
+  worker:
+    <<: *guardian
+    command: ["python", "-m", "guardian.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    network_mode: none
+    restart: unless-stopped
+  api:
+    <<: *guardian
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  guardian-data:

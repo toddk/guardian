@@ -1,0 +1,77 @@
+import os
+import re
+from ipaddress import IPv4Address, IPv4Network
+from pathlib import Path
+from typing import Literal, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+PRIVATE = tuple(IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def public(ip: IPv4Address) -> bool:
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    mode: Literal["fixture", "live"] = "fixture"
+    data_dir: Path = Path("data")
+    gateway_seconds: int = Field(default=30, ge=5, le=3600)
+    external_seconds: int = Field(default=60, ge=10, le=3600)
+    inventory_seconds: int = Field(default=300, ge=10, le=86400)
+    timeout_seconds: float = Field(default=3, ge=0.5, le=8)
+    live: "Live | None" = None
+
+    @model_validator(mode="after")
+    def check_mode(self) -> Self:
+        if (self.mode == "live") != (self.live is not None):
+            raise ValueError("live settings required only in live mode")
+        return self
+
+    @property
+    def database(self) -> Path:
+        return self.data_dir / f"{self.mode}.sqlite3"
+
+    @property
+    def intervals(self) -> dict[str, int]:
+        return {"gateway": self.gateway_seconds, "external": self.external_seconds,
+                "inventory": self.inventory_seconds}
+
+
+class Live(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    cidr: IPv4Network
+    interface: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$")
+    gateway: IPv4Address
+    resolver: IPv4Address
+    allowed_hosts: tuple[str, ...] = Field(min_length=2, max_length=4)
+    discovery: bool = Field(default=False, strict=True)
+
+    def permitted(self, ip: IPv4Address) -> bool:
+        return ip in self.cidr and ip not in (self.cidr.network_address, self.cidr.broadcast_address)
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> Self:
+        if not (24 <= self.cidr.prefixlen <= 30 and
+                any(self.cidr.subnet_of(net) for net in PRIVATE) and self.permitted(self.gateway)):
+            raise ValueError("require a private /24 to /30 with a usable gateway")
+        if not public(self.resolver):
+            raise ValueError("require an explicitly approved public IPv4 DNS resolver")
+        if len(set(self.allowed_hosts)) != len(self.allowed_hosts):
+            raise ValueError("duplicate hosts")
+        for host in self.allowed_hosts:
+            labels = host.split(".")
+            if (len(host) > 253 or len(labels) < 2 or not labels[-1].isalpha()
+                    or not all(LABEL.fullmatch(label) for label in labels)):
+                raise ValueError("expected lowercase DNS hostnames without URLs or ports")
+        return self
+
+
+def load() -> Settings:
+    path = os.getenv("GUARDIAN_CONFIG")
+    if not path:
+        return Settings()
+    return Settings.model_validate(yaml.safe_load(Path(path).read_text()))

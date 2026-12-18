@@ -1,0 +1,39 @@
+# Observer architecture
+
+Alembic creates a local SQLite database for each mode. The worker and API open
+independent SQLAlchemy engines with WAL, foreign keys and a five-second busy
+timeout. Migration 001 stores Unix seconds in UTC. The API converts these to
+ISO timestamps. Only the worker writes measurement data. A transaction commits
+each batch and its collector status together.
+
+The worker holds an advisory file lock per database. A monotonic scheduler starts
+all enabled jobs immediately, waits for one job at a time and adds ±5% jitter
+after completion. A failed batch backs off by 2×, 4× then 8×. Collector status
+distinguishes an exception from a completed measurement reporting a failure.
+Freshness allows for backoff, jitter and the timeout budget of other jobs.
+The dashboard polls the API every five seconds. Latest probes are selected
+from the last completed batch for each job. History is bounded by time and
+page size. Failure samples break the plotted line.
+
+| Job | Default cadence | Live evidence |
+| --- | --- | --- |
+| Gateway | 30 s | One Linux ping on the configured interface |
+| External | 60 s | DNS A lookup followed by HTTPS HEAD per host, 2–4 hosts concurrently |
+| Inventory | 300 s | Optional read of completed entries from the kernel IPv4 ARP table |
+
+Latency is elapsed time for the whole operation. Gateway timing includes process
+startup. HTTPS timing includes connection and TLS setup. DNS failure skips
+HTTPS for that target, so the two observations are dependent. A 3xx response
+demonstrates a responding HTTP server and is never followed. A 4xx or 5xx is
+recorded as a probe error. Probe failures alone cannot establish an outage.
+
+The fixture implementation uses documentation addresses and a deterministic
+sequence. Live inventory groups observations by interface and MAC within a
+database. This is a heuristic. MAC rotation can yield multiple rows, spoofing
+or reuse can conflate devices, and IP changes do not establish a new identity.
+The ARP table can be stale and omits many devices. Trust starts unknown.
+
+FastAPI serves the compiled React dashboard from the same origin. The Compose
+worker has networking disabled. Native Linux supplies the interface address,
+ping binary and ARP table for live mode. There is no agent, packet capture,
+incident processing or cloud model dependency in this milestone.

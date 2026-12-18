@@ -1,0 +1,52 @@
+# Implementation plan
+
+## 1. Working network observer
+
+- [x] Create engineering rules, architecture, threat model and setup instructions.
+- [x] Add typed configuration, migrations, WAL persistence and a separate scheduler.
+- [x] Implement fixture inventory and probes, live Linux probes and opt-in passive discovery.
+- [x] Add read-only API, same-origin dashboard, pagination and freshness indicators.
+- [x] Exercise restart persistence, migration round trip, restricted targets and mocked probes.
+- [x] Provide Docker Compose, ARM64 CI build configuration and manual Pi validation steps.
+- [ ] Resolve and commit uv.lock in a connected environment. Run Ruff and mypy.
+- [ ] Verify browser rendering, native loopback serving, Docker startup and ARM64 build.
+- [ ] Run the [manual Pi checklist](pi-validation.md) with operator authorization.
+
+### Local verification
+
+| Command or check | Result |
+| --- | --- |
+| `.venv/bin/python -m pytest -q` | 32 passed on macOS arm64, Python 3.13.2 |
+| `.venv/bin/alembic upgrade head` and `.venv/bin/alembic current` | Revision 001 at head |
+| `python3 -m pip --python .venv check` | No broken requirements |
+| `npm ci --offline`, `npm test`, `npm run build` in frontend | Clean cached install, 2 tests passed, TypeScript and Vite build passed |
+| `docker compose config --quiet` | Passed |
+| Fixture smoke test | Separate worker, temporary SQLite, accelerated intervals. Second worker rejected. ASGI returned 200 for dashboard, readiness, overview, inventory and metrics. Samples grew from 5 to 11 and devices from 4 to 5. |
+
+The shell could not resolve PyPI and uv 0.8.22 panicked initializing macOS
+system configuration during offline locking. Python packages came from cached
+wheels. Direct versions and runtime constraints are pinned in pyproject.toml.
+Ruff and mypy were unavailable. The sandbox denied Uvicorn's loopback bind
+and Docker daemon access. No real network probes or discovery were performed.
+CI has been defined but has not run here.
+
+## 2. Deterministic incidents
+
+- [ ] Add event and incident migrations, deduplication, recovery hysteresis and baselines.
+- [ ] Test simulated outages, repeated events, recovery and insufficient evidence.
+- [ ] Add retention and aggregation jobs plus an incident feed with evidence.
+
+## 3. Bounded investigation
+
+- [ ] Build a durable queue, leases, policy dispatcher, fake provider and opt-in model.
+- [ ] Validate evidence, enforce budgets and test unavailable providers and restart recovery.
+- [ ] Expose authenticated investigation controls and audit history.
+
+## 4. Operational hardening
+
+- [ ] Add authenticated TLS access, audited mutations, backups, restore tests and health checks.
+- [ ] Verify clean deployment on owner hardware, retention and optional notifications.
+
+## 5. Optional integrations
+
+- [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

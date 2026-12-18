@@ -1,0 +1,85 @@
+# Guardian
+
+A local network observer for a Raspberry Pi or development machine. The default
+dashboard shows **simulated data**. No API key, router access, root privileges
+or network discovery is needed to run fixtures.
+
+## Run the dashboard
+
+From the project root with Docker Compose v2 installed, run
+
+```sh
+docker compose up --build
+```
+
+Open [Guardian](http://127.0.0.1:8000/). The one-shot migration should exit
+successfully. A separate worker writes to the shared local volume. The initial
+batch has four devices and five checks. Select a probe to plot its history.
+The UI polls every five seconds. Expect another gateway sample in about 30
+seconds and a new guest device after about five minutes. Stop with
+`docker compose down`. The named volume persists. Compose runs fixtures only.
+
+## Native development
+
+Use Python 3.13 (project minimum 3.12), SQLite 3.35+, uv and Node 22.17+
+on macOS or Linux. Install dependencies with access to PyPI and npm.
+
+```sh
+uv sync
+(cd frontend && npm ci && npm run build)
+uv run alembic upgrade head
+PYTHONPATH=src uv run python -m guardian.worker
+```
+
+In a second terminal from the same directory run
+
+```sh
+uv run uvicorn guardian.api:create_app --factory --app-dir src --host 127.0.0.1 --port 8000
+```
+
+Open the same URL. Build the UI before starting the API and restart the API
+after rebuilding. To use the preinstalled local environment in this workspace,
+replace `uv run` with the executable prefix `.venv/bin/` (e.g.
+`PYTHONPATH=src .venv/bin/python -m guardian.worker`). Stop each process with Ctrl+C.
+
+By default the database is `data/fixture.sqlite3`. To change settings copy
+`config/guardian.example.yaml` to `config/guardian.yaml` and export
+`GUARDIAN_CONFIG=config/guardian.yaml` for migrations, worker and API alike.
+Environment files are examples only. Run migrations before starting either process
+and whenever switching modes. Keep the database on local disk. Use separate
+data directories when monitoring different networks.
+
+See [Pi setup and manual checks](docs/pi-validation.md) before enabling live
+probes. Keep the unauthenticated API on loopback. Do not expose it on your LAN.
+Raw data accumulates until retention jobs are implemented.
+
+## Verify
+
+```sh
+uv run pytest -q
+uv run ruff check src tests migrations
+uv run mypy src
+(cd frontend && npm ci && npm test && npm run build)
+docker compose config --quiet
+```
+
+The tests use temporary databases and mock network boundaries. Runtime pins
+and uv constraints are in `pyproject.toml`. The first connected `uv sync` generates
+`uv.lock`. See [validation notes](docs/implementation-plan.md) for outstanding checks.
+
+## Read-only API
+
+| Path | Result |
+| --- | --- |
+| `/healthz` | API process status |
+| `/readyz` | 503 for missing schema or missing/stale worker, 200 with degraded status for failed probes |
+| `/api/v1/overview` | Mode, known device count, latest batches and collector freshness |
+| `/api/v1/devices` | Known devices and most recent addresses |
+| `/api/v1/devices/{id}` | Device and paginated observations |
+| `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
+
+Lists accept `limit` (1–200) and `offset`. Timestamps use UTC. The UI displays
+local time. A device can remain in inventory after it stops appearing.
+
+[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) ·
+[Milestones](docs/implementation-plan.md)

@@ -1,0 +1,13 @@
+mode: fixture
+gateway_seconds: 30
+external_seconds: 60
+inventory_seconds: 300
+timeout_seconds: 3
+# Only on an authorized Linux host, change mode to live and supply your values.
+# live:
+#   interface: eth0
+#   cidr: 192.168.1.0/24
+#   gateway: 192.168.1.1
+#   resolver: 9.9.9.9
+#   allowed_hosts: [www.cloudflare.com, www.google.com]
+#   discovery: false
