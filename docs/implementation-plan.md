@@ -30,6 +30,19 @@ Ruff and mypy were unavailable. The sandbox denied Uvicorn's loopback bind
 and Docker daemon access. No real network probes or discovery were performed.
 CI has been defined but has not run here.
 
+## 1.5. Automated maintenance and delivery
+
+- [x] Add weekly Dependabot monitoring and an owner script for GitHub security settings and a protected main branch.
+- [x] Restrict automated merges to tested, verified Dependabot version changes.
+- [x] Add ARM64 fixture tests, Trivy scans, GHCR publishing and keyless signing.
+- [x] Add systemd polling, verification, offline smoke tests, SQLite snapshots, readiness checks, rollback and optional notifications.
+- [x] Test policy decisions and recovery locally with simulated GitHub, registry and Docker calls.
+- [ ] Generate and review uv.lock, remove temporary constraints, and pass connected CI.
+- [ ] Apply GitHub settings, verify rules and enable selected automation.
+- [ ] Validate publication, signature verification, timed deployment, alerts and recovery on a Pi.
+
+See [delivery and recovery](updates.md). Configuration in source does not activate remote settings.
+
 ## 2. Deterministic incidents
 
 - [ ] Add event and incident migrations, deduplication, recovery hysteresis and baselines.

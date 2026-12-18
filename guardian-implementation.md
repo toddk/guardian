@@ -155,6 +155,12 @@ Example: repeated DNS failures trigger an investigation. Compare gateway reachab
 - Provide local development commands, Docker Compose deployment, sample configuration and Raspberry Pi setup instructions.
 - Acceptance: fixture mode starts without root, API key or real network scanning; dashboard displays seeded data and updates as fixtures are collected; migrations and restart persistence tested; unauthorized targets rejected; live probes covered with mocked network tests; document manual Pi validation separately.
 
+### 1.5 — Automated maintenance and delivery
+- Monitor uv, npm, GitHub Actions and Docker dependencies. Require tested, protected merges and review sensitive changes.
+- Build, scan and sign ARM64 releases in CI. Let each Pi pull a verified immutable digest, test fixtures offline, back up SQLite, migrate and check fresh samples before accepting it.
+- Recover interrupted or unhealthy deployments locally. Record updates and failures, with optional private notifications. Keep the host updater independent of the application.
+- Acceptance requires a connected GitHub run and a Pi rollout and rollback rehearsal. See docs/updates.md for activation and recovery.
+
 ### 2 — Event engine and incidents
 - Implement rules, deduplication, recovery, baseline calculations and retention jobs. Add incident list and evidence detail to UI.
 - Acceptance: simulated outage opens one incident after threshold, repeated failures do not duplicate it, recovery closes or marks it recovered, and insufficient evidence is clearly identified.

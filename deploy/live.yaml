@@ -1,0 +1,13 @@
+x-config: &config
+  environment:
+    GUARDIAN_CONFIG: /app/config.yaml
+  volumes:
+    - /etc/guardian/live.yaml:/app/config.yaml:ro
+services:
+  migrate:
+    <<: *config
+  worker:
+    <<: *config
+    network_mode: host
+  api:
+    <<: *config

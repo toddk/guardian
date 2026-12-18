@@ -8,8 +8,11 @@ RUN npm run build
 FROM python:3.13-slim-bookworm
 COPY --from=ghcr.io/astral-sh/uv:0.8.22 /uv /usr/local/bin/uv
 WORKDIR /app
-COPY pyproject.toml ./
-RUN uv sync --no-dev --no-install-project --no-cache && \
+RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping && \
+    rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock* ./
+RUN if [ -f uv.lock ]; then uv sync --locked --no-dev --no-install-project --no-cache; \
+    else uv sync --no-dev --no-install-project --no-cache; fi && \
     mkdir /app/data && chown 10001:10001 /app/data
 ENV PYTHONPATH=/app/src PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
 COPY alembic.ini ./

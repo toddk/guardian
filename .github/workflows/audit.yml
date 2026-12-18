@@ -1,0 +1,29 @@
+name: Daily image audit
+on:
+  schedule:
+    - cron: '27 7 * * *'
+  workflow_dispatch:
+permissions:
+  packages: read
+  contents: read
+jobs:
+  audit:
+    if: vars.GUARDIAN_RELEASES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Retrieve deployed channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:stable"
+          docker pull --platform linux/arm64 "$image"
+          docker save "$image" -o /tmp/stable.tar
+          docker logout ghcr.io
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: /tmp/stable.tar
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'

@@ -37,3 +37,10 @@ FastAPI serves the compiled React dashboard from the same origin. The Compose
 worker has networking disabled. Native Linux supplies the interface address,
 ping binary and ARP table for live mode. There is no agent, packet capture,
 incident processing or cloud model dependency in this milestone.
+
+## Delivery
+
+The root development Compose stack remains fixture-only. The independent
+managed stack under deploy/ uses a signed ARM64 release digest, a host
+systemd timer and a local backup journal. Its optional live override gives
+only the worker host networking. See [delivery and recovery](updates.md).

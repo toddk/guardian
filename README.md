@@ -19,6 +19,13 @@ The UI polls every five seconds. Expect another gateway sample in about 30
 seconds and a new guest device after about five minutes. Stop with
 `docker compose down`. The named volume persists. Compose runs fixtures only.
 
+## Automated updates
+
+[Set up GitHub and Pi delivery](docs/updates.md) for Dependabot, ARM64 releases,
+signature verification, offline checks and database rollback. The development
+Compose stack above is independent of the managed deployment. Production
+publishing and automatic merges require explicit repository settings.
+
 ## Native development
 
 Use Python 3.13 (project minimum 3.12), SQLite 3.35+, uv and Node 22.17+
@@ -57,7 +64,7 @@ Raw data accumulates until retention jobs are implemented.
 
 ```sh
 uv run pytest -q
-uv run ruff check src tests migrations
+uv run ruff check src tests migrations deploy scripts
 uv run mypy src
 (cd frontend && npm ci && npm test && npm run build)
 docker compose config --quiet

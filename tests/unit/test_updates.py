@@ -1,0 +1,118 @@
+import json
+import subprocess
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+import yaml
+
+from deploy import update
+from scripts import merge_dependencies as policy
+
+
+def package(version):
+    return json.dumps({"name": "guardian", "dependencies": {"demo": version}, "devDependencies": {}})
+
+
+@pytest.mark.parametrize("version,expected", [
+    ("1.2.4", True), ("1.3.0", True), ("1.2.3", False), ("1.2.2", False),
+    ("2.0.0", False), ("^1.3.0", False), ("1.3.0-beta", False), ("git+https://invalid", False),
+])
+def test_version_policy(version, expected):
+    assert policy.eligible("frontend/package.json", package("1.2.3"), package(version)) is expected
+
+
+def test_no_unrelated_edits():
+    path = "pyproject.toml"
+    original = Path(path).read_text()
+    bump = original.replace("dnspython==2.7.0", "dnspython==2.8.0")
+    assert policy.eligible(path, original, bump)
+    assert not policy.eligible(path, original, bump + "\n[build-system]\nrequires=[]\n")
+    assert not policy.eligible("Dockerfile", original, bump)
+    assert not policy.eligible(path, original, bump.replace("dnspython", "unrelated"))
+    malicious = json.loads(package("1.2.4"))
+    malicious["scripts"] = {"postinstall": "something"}
+    assert not policy.eligible("frontend/package.json", package("1.2.3"), json.dumps(malicious))
+
+
+def test_automation_permissions():
+    root = Path(".github/workflows")
+    ci = yaml.safe_load((root / "ci.yml").read_text())
+    assert ci["permissions"] == {"contents": "read"}
+    publish = ci["jobs"]["publish"]
+    assert publish["needs"] == "observer" and "github.ref_protected" in publish["if"]
+    assert "pull_request" in publish["if"]
+    merge = yaml.safe_load((root / "dependencies.yml").read_text())["jobs"]["merge"]
+    assert merge["steps"][0]["with"]["ref"] == "main"
+    assert "GUARDIAN_DEPENDABOT_MERGE" in merge["if"]
+
+
+def test_candidate_pinned_and_verified(tmp_path, monkeypatch):
+    deploy = update.Deployment(tmp_path, "owner/guardian", "fixture")
+    digest = "sha256:" + "a" * 64
+    image = "ghcr.io/owner/guardian@" + digest
+    labels = {"guardian.run": "3", "org.opencontainers.image.revision": "b" * 40}
+    info = [{"Architecture": "arm64", "Os": "linux", "Config": {"Labels": labels}}]
+    runner = Mock(side_effect=[digest, "", "", json.dumps(info)])
+    monkeypatch.setattr(update, "command", runner)
+    assert deploy.candidate()["image"] == image
+    verify = runner.call_args_list[1].args
+    assert verify[:2] == ("cosign", "verify")
+    assert "https://github.com/owner/guardian/.github/workflows/ci.yml@refs/heads/main" in verify
+    assert verify[-1] == runner.call_args_list[2].args[-1] == image
+    deploy.state["highest"] = 4
+    runner.side_effect = [digest, "", "", json.dumps(info)]
+    with pytest.raises(ValueError):
+        deploy.candidate()
+    deploy.state["failed"] = image
+    runner.side_effect = [digest]
+    assert deploy.candidate() is None
+
+
+def test_bad_signature_never_runs_candidate(tmp_path, monkeypatch):
+    runner = Mock(side_effect=["sha256:" + "1"*64, subprocess.CalledProcessError(1, "cosign")])
+    monkeypatch.setattr(update, "command", runner)
+    with pytest.raises(subprocess.CalledProcessError):
+        update.Deployment(tmp_path, "owner/repo", "live").update()
+    assert runner.call_count == 2
+    assert not (tmp_path / "state.json").exists()
+
+
+def test_no_secret_in_commands(monkeypatch):
+    monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "dummy")
+    runner = Mock(return_value="ok")
+    monkeypatch.setattr(subprocess, "check_output", runner)
+    assert update.command("docker", "compose", "config") == "ok"
+    assert "GUARDIAN_NTFY_TOKEN" not in runner.call_args.kwargs["env"]
+
+
+@pytest.mark.parametrize("case", ["clean", "stale", "unverified", "foreign", "workflow", "extra"])
+def test_trusted_workflow_merge(monkeypatch, tmp_path, case):
+    repo = "owner/repo"
+    event = tmp_path / "event"
+    run = {"path": ".github/workflows/ci.yml", "head_sha": "tested",
+           "pull_requests": [{"number": 7, "base": {"sha": "base"}}]}
+    event.write_text(json.dumps({"workflow_run": run}))
+    monkeypatch.setenv("GITHUB_REPOSITORY", repo)
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    pr = {"state": "open", "draft": False, "user": {"login": policy.BOT},
+          "head": {"sha": "changed" if case == "stale" else "tested", "ref": "dependabot/npm/bump",
+                   "repo": {"full_name": "other/repo" if case == "foreign" else repo}},
+          "base": {"sha": "base", "ref": "main"}, "commits": 1,
+          "changed_files": 3 if case == "extra" else 2}
+    commit = {"commit": {"verification": {"verified": case != "unverified"}},
+              "author": {"login": policy.BOT}}
+    paths = ["frontend/package.json", "frontend/package-lock.json"]
+    if case == "workflow":
+        paths[1] = ".github/workflows/ci.yml"
+    files = [{"filename": path, "status": "modified"} for path in paths]
+    github = Mock(side_effect=[json.dumps(pr), json.dumps(commit), json.dumps(files),
+                               package("1.0.0"), package("1.0.1"), '{"merged":true}', ""])
+    monkeypatch.setattr(policy, "gh", github)
+    policy.main()
+    writes = [c.args for c in github.call_args_list if "PUT" in c.args]
+    if case == "clean":
+        assert len(writes) == 1 and "sha=tested" in writes[0]
+        assert github.call_args.args == ("workflow", "run", "ci.yml", "--ref", "main")
+    else:
+        assert not writes

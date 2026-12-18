@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify and deploy Guardian releases
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/guardian
+EnvironmentFile=/etc/guardian/update.env
+ExecStart=/usr/bin/python3 -I /opt/guardian/update.py
+TimeoutStartSec=25min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full

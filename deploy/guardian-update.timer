@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a signed Guardian release every 15 minutes
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=15min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -35,3 +35,18 @@ dependencies, host routing and operating system.
 Future tools must enforce scope and budgets outside the model. Treat all
 tool output and model responses as untrusted. Require explicit cloud opt-in,
 minimize evidence, pseudonymize identities and validate referenced records.
+
+## Release trust boundary
+
+The root-owned updater controls Docker. Keep it and the systemd units outside
+the application image and the writable data directory. Only install reviewed
+host files. No container mounts the Docker socket. The Pi trusts GitHub OIDC,
+Sigstore, the named repository's protected main workflow and its maintainers.
+An authorized malicious release can access local data. Signatures authenticate
+the publisher and digest, without guaranteeing the code is harmless. Protect
+workflow changes and administrator credentials. Keep public transparency log
+disclosure and optional ntfy traffic in mind before activation.
+
+The updater pins the verified digest and rejects older workflow runs once
+enrolled. Its state and snapshots are sensitive local files. A compromised
+host or lost state defeats those controls. See [recovery](updates.md).

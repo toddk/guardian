@@ -1,0 +1,27 @@
+name: guardian-managed
+x-service: &service
+  image: ${GUARDIAN_IMAGE:?verified release required}
+  pull_policy: never
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - /var/lib/guardian/data:/app/data
+  logging:
+    driver: local
+
+services:
+  migrate:
+    <<: *service
+    network_mode: none
+    command: ["alembic", "upgrade", "head"]
+  worker:
+    <<: *service
+    network_mode: none
+    command: ["python", "-m", "guardian.worker"]
+    restart: unless-stopped
+  api:
+    <<: *service
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
