@@ -145,3 +145,10 @@ def test_linux_source_must_be_in_scope(scope):
             linux.source_address(scope)
         ioctl.return_value = bytes(20) + IPv4Address(SOURCE).packed
         assert linux.source_address(scope) == SOURCE
+
+
+def test_outage_scenario_is_fixture_only(scope):
+    with pytest.raises(ValidationError):
+        Settings(mode="live", live=scope, fixture_outage=True)
+    with pytest.raises(ValidationError):
+        Settings(raw_days=0)

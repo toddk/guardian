@@ -21,7 +21,9 @@ dependencies, host routing and operating system.
   credentials, browsing data or packets go to a model. No model runs. Logs
   for unexpected collector failures include only job and exception class.
   Keep the configuration free of secrets. Use a private account and restrict
-  data directory access. SQLite is unencrypted and retention is pending.
+  data directory access. SQLite is unencrypted. Evidence snapshots can
+  include IPs, MACs and labels after individual raw observations expire.
+  [Retention](incidents.md#history-and-retention) excludes backups.
 - **Browser and local access.** Keep loopback publishing, host checks,
   read-only routes and same-origin access. UI text uses React escaping. Local
   users and processes with host access may read data. Host validation alone
@@ -29,8 +31,8 @@ dependencies, host routing and operating system.
   wait for authenticated TLS, authorization, mutation auditing and CSRF
   protection. Never publish the dashboard to the internet.
 - **Resource and availability risk.** Bounded concurrency, timeouts, retries,
-  query limits and a single scheduler limit load. Watch disk usage until
-  retention ships. Household traffic never depends on Guardian.
+  query limits and a single scheduler limit load. Watch disk usage as the database and
+  backups grow. Household traffic never depends on Guardian.
 
 Future tools must enforce scope and budgets outside the model. Treat all
 tool output and model responses as untrusted. Require explicit cloud opt-in,

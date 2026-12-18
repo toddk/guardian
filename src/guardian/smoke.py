@@ -44,6 +44,19 @@ async def offline(directory: Path) -> None:
         await check(api, "fixture", 0)
         if len((await api.get("/api/v1/devices")).json()) != 4:
             raise RuntimeError("fixture inventory failed")
+        # Exercise the threshold, deduplication and recovery without network access.
+        outage = Fixtures(outage=True)
+        for expected in [0, 0, 1, 1, 1, 0]:
+            await run_once(engine, outage, "gateway")
+            info = (await api.get("/api/v1/overview")).json()
+            if info["open_incidents"] != expected:
+                raise RuntimeError("unexpected active incident count")
+        recovered = (await api.get("/api/v1/incidents?state=recovered")).json()
+        if len(recovered) != 1:
+            raise RuntimeError("incident recovery failed")
+        issue = (await api.get(f"/api/v1/incidents/{recovered[0]['id']}")).json()
+        if len(issue["evidence"]) != 3 or len(issue["recovery"]) != 2:
+            raise RuntimeError("missing incident evidence")
     engine.dispose()
 
 

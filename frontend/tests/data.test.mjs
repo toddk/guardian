@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { series, summary } from "../src/data.ts";
+import { baseline, series, summary } from "../src/data.ts";
 
 const a = {
   target: "host",
@@ -11,7 +11,10 @@ const a = {
 test("history separates targets and protocols, preserving gaps", () => {
   const b = { ...a, timestamp: "2026-01-01T00:00:00Z", latency_ms: null };
   assert.deepEqual(
-    series([a, { ...a, target: "other" }, b, { ...a, probe_type: "https" }], a),
+    series([
+        a, { ...a, target: "other" }, b, { ...a, probe_type: "https" },
+        { ...a, vantage: "other" }, { ...a, resolver: "other" },
+      ], a),
     [b, a],
   );
 });
@@ -29,4 +32,16 @@ test("stale readings and missing samples cannot show healthy", () => {
     summary({ collectors: [], probes: [a] }),
     "All probes responding",
   );
+});
+
+test("active incident remains visible during recovery", () => {
+  assert.equal(summary({ collectors: [], probes: [a], open_incidents: 1 }),
+    "Review open incidents");
+});
+
+test("baseline explains missing evidence and handles zero latency", () => {
+  assert.match(baseline({baseline_samples: 2, baseline_required: 20}),
+    /Insufficient evidence.*2 of 20/);
+  assert.match(baseline({baseline_samples: 20, median_ms: 0, p95_ms: 5}),
+    /Median 0 ms.*95th percentile 5 ms/);
 });

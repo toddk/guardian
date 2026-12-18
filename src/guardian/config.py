@@ -23,13 +23,22 @@ class Settings(BaseModel):
     external_seconds: int = Field(default=60, ge=10, le=3600)
     inventory_seconds: int = Field(default=300, ge=10, le=86400)
     timeout_seconds: float = Field(default=3, ge=0.5, le=8)
+    fixture_outage: bool = Field(default=False, strict=True)
+    raw_days: int = Field(default=14, ge=1, le=3650)
+    hourly_days: int = Field(default=90, ge=1, le=3650)
+    incident_days: int = Field(default=180, ge=1, le=3650)
     live: "Live | None" = None
 
     @model_validator(mode="after")
     def check_mode(self) -> Self:
         if (self.mode == "live") != (self.live is not None):
             raise ValueError("live settings required only in live mode")
+        if self.live and self.fixture_outage:
+            raise ValueError("fixture outages are disabled in live mode")
         return self
+
+    def freshness_limit(self, job: str, retry_factor: int) -> float:
+        return self.intervals[job] * retry_factor * 1.1 + max(10, 3 * self.timeout_seconds)
 
     @property
     def database(self) -> Path:

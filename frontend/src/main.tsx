@@ -1,35 +1,22 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  baseline,
+  read,
+  stamp,
   series,
   summary,
   type Probe,
   type Overview,
   type Device,
 } from "./data.ts";
+import { Incidents } from "./Incidents.tsx";
 import "./style.css";
 
-const stamp = (date: string) =>
-  new Date(date).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 const clock = (date: string) => new Date(date).toLocaleTimeString();
 const key = (probe: Probe) => probe.probe_type + "/" + probe.target;
 const order = ["gateway", "dns", "https"];
 const pageSize = 20;
-
-async function read<T>(path: string): Promise<T> {
-  const r = await fetch("/api/v1/" + path, {
-    signal: AbortSignal.timeout(6000),
-    cache: "no-store",
-  });
-  if (!r.ok) throw Error();
-  return r.json();
-}
 
 function History({ points }: { points: Probe[] }) {
   if (!points.length) return <p>No samples in the last hour.</p>;
@@ -221,11 +208,13 @@ function App() {
                 <p>
                   {current.probe_type.toUpperCase()} · {current.target}
                 </p>
+                <small>{baseline(current)}</small>
                 <History points={series(samples, current)} />
               </>
             )}
           </section>
         </div>
+        <Incidents data={data} />
         <section>
           <div className="row">
             <h2>

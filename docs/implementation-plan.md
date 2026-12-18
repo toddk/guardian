@@ -45,9 +45,11 @@ See [delivery and recovery](updates.md). Configuration in source does not activa
 
 ## 2. Deterministic incidents
 
-- [ ] Add event and incident migrations, deduplication, recovery hysteresis and baselines.
-- [ ] Test simulated outages, repeated events, recovery and insufficient evidence.
-- [ ] Add retention and aggregation jobs plus an incident feed with evidence.
+- [x] Add event and incident migrations, deduplication, recovery hysteresis and baselines.
+- [x] Test simulated outages, repeated events, recovery and insufficient evidence.
+- [x] Add retention and aggregation jobs plus an incident feed with evidence.
+
+[Rule behavior and demo](incidents.md) · [Pi upgrade](pi-setup.md#upgrading-an-existing-pi-to-incident-history)
 
 ## 3. Bounded investigation
 

@@ -26,6 +26,15 @@ The UI polls every five seconds. Expect another gateway sample in about 30
 seconds and a new guest device after about five minutes. Stop with
 `docker compose down`. The named volume persists. The default Compose file runs fixtures only.
 
+## Incident history
+
+Select a dashboard incident to inspect its opening measurements and recovery
+checks. New device observations are informational. See [incident rules and
+the offline outage demo](docs/incidents.md) for thresholds and examples.
+
+**Upgrading an existing Pi?** [Back up before migration 002](docs/pi-setup.md#upgrading-an-existing-pi-to-incident-history).
+The first worker start applies retention to existing data.
+
 ## Automated updates
 
 [Set up GitHub and Pi delivery](docs/updates.md) for Dependabot, ARM64 releases,
@@ -65,7 +74,8 @@ data directories when monitoring different networks.
 
 See [native Pi validation checklist](docs/pi-validation.md) before enabling live
 probes. Keep the unauthenticated API on loopback. Do not expose it on your LAN.
-Raw data accumulates until retention jobs are implemented.
+Default retention is 14 days for raw metrics, 90 days for hourly data and
+180 days for recovered incidents and device notices.
 
 ## Verify
 
@@ -91,6 +101,9 @@ and uv constraints are in `pyproject.toml`. The first connected `uv sync` genera
 | `/api/v1/devices` | Known devices and most recent addresses |
 | `/api/v1/devices/{id}` | Device and paginated observations |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
+| `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |
+| `/api/v1/incidents` | Open first, optional `state` of `open`, `recovered` or `observed` |
+| `/api/v1/incidents/{id}` | Incident, supporting evidence and recovery samples |
 
 Lists accept `limit` (1–200) and `offset`. Timestamps use UTC. The UI displays
 local time. A device can remain in inventory after it stops appearing.

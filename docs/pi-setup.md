@@ -239,8 +239,8 @@ df -h /
 
 Expect `"mode": "live"`, your gateway, resolver and chosen targets. Reopen
 the SSH tunnel from step 4. Check that the dashboard says **Live data** and
-the gateway timestamp advances. Live history starts empty. Monitor disk space
-because raw data retention is still pending.
+the gateway timestamp advances. Live history starts empty. See
+[incident evidence and retention](incidents.md) for what to expect.
 
 | Task | From the clone (A) | Managed (B) |
 | --- | --- | --- |
@@ -329,3 +329,35 @@ guardian_live exec -T worker ping -n -I eth0 -c 1 -W 3 192.168.1.1
 A timeout means Guardian received no reply in time. Compare the DNS and
 HTTPS results before concluding the gateway or internet is down. A
 `ping_unavailable` result means ping started but reported a local error.
+
+## Upgrading an existing Pi to incident history
+
+**Back up before starting the new worker.** Migration 002 rolls up your
+existing measurements by UTC hour. The worker then starts applying retention.
+It keeps 14 days of raw measurements by default. If you want a longer window,
+set `raw_days` in `/etc/guardian/live.yaml` before the upgrade. See
+[retention settings](incidents.md#history-and-retention).
+
+For step 6A, once the changes are on your branch, reopen the SSH session,
+define `guardian_live` as in step 6A and complete the [step 7 backup](#7-check-and-operate-guardian).
+From `~/guardian`, update and review the code, then rebuild the shared image.
+
+```sh
+git pull --ff-only
+git log -1 --oneline
+guardian_live build api
+guardian_live down
+guardian_live up -d --no-build
+guardian_live ps -a
+guardian_live logs --tail=40 migrate worker
+curl -sS http://127.0.0.1:8000/readyz
+curl -fsS 'http://127.0.0.1:8000/api/v1/incidents?limit=5'
+```
+
+Continue only after each command succeeds. The one-shot migration should
+exit with code 0. Do not remove the volume. For step 6B, the
+[managed updater](updates.md) snapshots the database and runs the migration
+as part of deployment. After either path, refresh the browser. The dashboard
+should show an Incidents section. An empty list is normal. Rules evaluate
+new batches, so past failures and known devices do not generate backdated
+alerts. An extended stop can itself appear as delayed collection.

@@ -14,7 +14,9 @@ from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardian.config import Settings, load
+from guardian.engine import MIN_SAMPLES
 from guardian.storage import database
+from guardian.api.incidents import register_history
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -38,6 +40,13 @@ class Metric(BaseModel):
     status: str
     latency_ms: float | None
     error_code: str | None
+
+
+class LatestMetric(Metric):
+    baseline_samples: int = 0
+    baseline_required: int = MIN_SAMPLES
+    median_ms: float | None = None
+    p95_ms: float | None = None
 
 
 class Device(BaseModel):
@@ -75,7 +84,9 @@ class Freshness(BaseModel):
 class Overview(BaseModel):
     mode: str
     device_count: int
-    probes: list[Metric]
+    open_incidents: int
+    incident_count: int
+    probes: list[LatestMetric]
     collectors: list[Freshness]
 
 
@@ -94,6 +105,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     store = engine or database(config.database)
     app = FastAPI(title="Guardian", docs_url=None, redoc_url=None,
                   responses={code: {"model": Error} for code in (404, 422, 503)})
+    register_history(app, store)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.exception_handler(StarletteError)
@@ -117,13 +129,12 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         with store.connect() as db:
             states = {row.job: row for row in db.execute(text("SELECT * FROM collectors"))}
         result = []
-        for job, interval in config.intervals.items():
+        for job in config.intervals:
             if job == "inventory" and config.live and not config.live.discovery:
                 continue
             row = states.get(job)
             completed = row.completed_at if row else None
-            grace = max(10, 3 * config.timeout_seconds)
-            deadline = interval * (row.retry_factor if row else 1) * 1.1 + grace
+            deadline = config.freshness_limit(job, row.retry_factor if row else 1)
             result.append(Freshness(job=job, status=row.status if row else "waiting",
                                     completed_at=completed,
                                     stale=completed is None or now - completed > deadline))
@@ -132,9 +143,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "001":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "002":
                 raise HTTPException(503, "migration_required")
-            for table in ("devices", "device_observations", "probe_results"):
+            for table in ("devices", "device_observations", "probe_results", "incidents", "baselines"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         jobs = freshness()
         if any(job.stale or job.status == "error" for job in jobs):
@@ -147,12 +158,19 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         with store.connect() as db:
             count = db.execute(text("SELECT count(*) FROM devices")).scalar_one()
             rows = db.execute(text("""
-                SELECT p.* FROM collectors c JOIN probe_results p ON p.timestamp=c.completed_at
+                SELECT p.*, coalesce(b.sample_count,0) AS baseline_samples,
+                       b.median AS median_ms, b.p95 AS p95_ms
+                FROM collectors c JOIN probe_results p ON p.timestamp=c.completed_at
+                LEFT JOIN baselines b ON b.metric=p.probe_type AND b.target=p.target
+                    AND b.vantage=p.vantage AND b.resolver IS p.resolver
                 WHERE (c.job='gateway' AND p.probe_type='gateway')
                    OR (c.job='external' AND p.probe_type IN ('dns','https'))
                 ORDER BY p.id DESC LIMIT 9
             """)).mappings()
-            probes = [Metric.model_validate(row) for row in rows]
+            probes = [LatestMetric.model_validate(row) for row in rows]
+            total, active = db.execute(text("""
+                SELECT count(*), count(*) FILTER (WHERE state='open') FROM incidents
+            """)).one()
         scope = config.live
         if scope:
             probes = [
@@ -160,7 +178,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 (p.target == str(scope.gateway) if p.probe_type == "gateway" else
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
-        return Overview(mode=config.mode, device_count=count, probes=probes, collectors=freshness())
+        return Overview(mode=config.mode, device_count=count, probes=probes, collectors=freshness(),
+                        incident_count=total, open_incidents=active)
 
     @app.get("/api/v1/devices")
     def devices(limit: Limit = 50, offset: Offset = 0) -> list[Device]:

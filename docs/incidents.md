@@ -1,0 +1,108 @@
+# Reading Guardian incidents
+
+The dashboard shows open incidents first, then the most recently updated
+activity. Select a row to see timestamps, the original measurements,
+a suggested check and, for recovered incidents, the recovery evidence.
+The filter separates **Open**, **Recovered** and **New devices**.
+Confidence is a qualitative assessment of the evidence. Guardian makes
+no router changes and does not contact a model.
+
+## How to interpret the rules
+
+| Signal | What Guardian observed | What to check |
+| --- | --- | --- |
+| Gateway | Three consecutive gateway probe errors | A local ping launch error points to the worker. A timeout alone cannot show that the router is offline. |
+| External | At least one HTTPS error in each of three consecutive rounds | Compare targets and error codes. A single site can fail while other services work. |
+| DNS | At least one DNS error other than NXDOMAIN in each of three consecutive rounds | A successful HTTPS check in the triggering round supports a narrower diagnosis. Without it, the cause is uncertain. |
+| Latency | Three successive successful checks above the threshold for that series | Compare the measured times, median and 95th percentile with other series. |
+| Collector | A previously completed job missed its deadline, or three attempts failed before its first completion | Inspect the worker logs and check whether Guardian was stopped for maintenance. |
+| New device | First observation of an interface and MAC pair | Review the inventory. This is informational and never counts as an open incident. |
+
+The gateway, DNS and HTTPS rules count collection rounds. Multiple targets
+failing together produce one incident per protocol and configured target set.
+Failures can affect different hosts across rounds. Guardian records all
+results for that protocol in the opening rounds. A skipped HTTPS check
+after DNS failure or an inconclusive DNS result cannot prove recovery.
+Two consecutive healthy rounds for the same scope mark an incident
+recovered. A new failure during recovery resets the recovery count.
+Changing targets or the resolver creates a different scope. Checks against
+new targets cannot establish recovery of the old ones.
+
+The worker persists pending evidence, so an ordinary restart preserves a
+short streak. A stale interval or a collector exception breaks it. Scheduling
+includes jitter and retries at 2×, 4× and then 8× the configured interval.
+Three failed checks can therefore take substantially longer than three
+normal intervals. The API reports stale timestamps even when the entire
+worker is down. Only the worker writes incident history, so it records a
+complete worker stoppage when collection resumes. Two completed collections
+confirm recovery, even when the targets themselves are unhealthy.
+
+## Latency baselines
+
+Each protocol, target, interface and resolver has its own baseline. Until
+20 successful samples are available, the dashboard shows insufficient
+evidence and the sample count. The rolling window includes up to 60
+successful readings. The threshold is the largest of these three values.
+
+- Twice the median
+- Median plus 10 milliseconds
+- The 95th percentile
+
+Guardian compares a sample against the previous baseline. It freezes the
+baseline during sustained high readings and excludes readings above the
+previous threshold when refreshing the window. Failures are not latency
+samples. A slow result is evidence about a synthetic check from the Pi,
+not a measurement of bandwidth or an individual application's behavior.
+
+## Try an outage safely
+
+On a development machine with the [native dependencies](../README.md#native-development)
+installed and the frontend built, run this from the repository root. This
+uses a separate, temporary fixture database. No LAN access is required.
+
+```sh
+demo=$(mktemp -d)
+export GUARDIAN_CONFIG="$demo/demo.yaml"
+printf 'mode: fixture\ndata_dir: "%s"\ngateway_seconds: 5\nfixture_outage: true\n' "$demo" > "$GUARDIAN_CONFIG"
+uv run alembic upgrade head
+PYTHONPATH=src .venv/bin/python -m guardian.worker &
+worker=$!
+uv run uvicorn guardian.api:create_app --factory --app-dir src --host 127.0.0.1 --port 8010
+```
+
+Open [the demo](http://127.0.0.1:8010). Each new fixture worker simulates
+four initial timeouts, then successful checks. Expect one open incident
+after about 30 seconds and recovery after about two minutes. Expand the
+recovered row to see three opening samples and two recovery samples.
+Stop the API with Ctrl+C and end the demo in the same terminal.
+
+```sh
+kill "$worker"
+unset GUARDIAN_CONFIG
+```
+
+The automated offline release test runs the same sequence without waiting
+for the scheduler. Live configuration rejects `fixture_outage: true`.
+
+## History and retention
+
+The worker updates UTC hourly totals for each series in the same transaction
+as the raw data. The current hour is partial. Hourly results include sample,
+error and skip counts plus mean and maximum latency for timed checks.
+
+At worker startup and hourly thereafter, Guardian expires history using
+these top-level settings in the active YAML file.
+
+```yaml
+raw_days: 14
+hourly_days: 90
+incident_days: 180
+```
+
+The raw limit covers probes and device observations. Inventory retains the
+latest observation per device. The hourly limit applies to completed hours.
+The incident limit runs from recovery or first observation. Open incidents
+keep their evidence and any required latency reference. Evidence snapshots
+include original record identifiers and timestamps, so details remain
+readable after raw data expires. Store backups securely. Deleting old rows
+allows SQLite to reuse space and may leave the file size unchanged.

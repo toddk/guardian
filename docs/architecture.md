@@ -35,8 +35,17 @@ The ARP table can be stale and omits many devices. Trust starts unknown.
 
 FastAPI serves the compiled React dashboard from the same origin. The default Compose
 worker has networking disabled. Native Linux supplies the interface address,
-ping binary and ARP table for live mode. There is no agent, packet capture,
-incident processing or cloud model dependency in this milestone.
+ping binary and ARP table for live mode. No agent, packet capture or cloud model is involved.
+
+## Incident processing
+
+Migration 002 adds events, incidents, pending rule evidence, latency baselines
+and per-hour summaries. It backfills aggregates from existing raw data.
+The worker evaluates each batch in the same transaction as the probes,
+observations and heartbeat. An event records the opening evidence. Each
+incident links to one event and has a unique active key while open.
+The second healthy round records recovery evidence on the incident.
+The API only reads those records. See [rules and retention](incidents.md).
 
 ## Delivery
 

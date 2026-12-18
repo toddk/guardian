@@ -3,6 +3,11 @@ gateway_seconds: 30
 external_seconds: 60
 inventory_seconds: 300
 timeout_seconds: 3
+raw_days: 14
+hourly_days: 90
+incident_days: 180
+# Set true only in fixture mode to simulate four consecutive gateway timeouts.
+fixture_outage: false
 # Only on an authorized Linux host, change mode to live and supply your values.
 # live:
 #   interface: eth0

@@ -11,19 +11,21 @@ from guardian.collectors.fixture import Fixtures
 from guardian.collectors.live import LiveCollector
 from guardian.config import Settings, load
 from guardian.storage import database, persist
+from guardian.storage.retention import expire
 
 
 async def run_once(engine: Engine, collector: Collector, job: str,
-                   failures: int = 0) -> bool:
+                   failures: int = 0, settings: Settings | None = None) -> bool:
     retry = 2 ** min(3, failures + 1)
     try:
         batch = await collector.collect(job)
     except Exception as error:
         logging.error("Collector %s failed (%s)", job, type(error).__name__)
-        persist(engine, job, time.time(), [], "error", retry)
+        persist(engine, job, time.time(), [], "error", retry, settings)
         return False
     failed = any(isinstance(item, Probe) and item.status == "error" for item in batch)
-    persist(engine, job, time.time(), batch, "degraded" if failed else "ok", retry if failed else 1)
+    persist(engine, job, time.time(), batch, "degraded" if failed else "ok",
+            retry if failed else 1, settings)
     return not failed
 
 
@@ -33,10 +35,16 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector) -> 
         del intervals["inventory"]
     due = dict.fromkeys(intervals, 0.0)
     failures = dict.fromkeys(intervals, 0)
+    maintenance_due = 0.0
     while True:
         job = min(due, key=due.__getitem__)
-        await asyncio.sleep(max(0.0, due[job] - time.monotonic()))
-        success = await run_once(engine, collector, job, failures[job])
+        await asyncio.sleep(max(0.0, min(due[job], maintenance_due) - time.monotonic()))
+        if time.monotonic() >= maintenance_due:
+            expire(engine, settings, time.time())
+            maintenance_due = time.monotonic() + 3600
+        if due[job] > time.monotonic():
+            continue
+        success = await run_once(engine, collector, job, failures[job], settings)
         failures[job] = 0 if success else min(3, failures[job] + 1)
         delay = intervals[job] * 2 ** failures[job]
         due[job] = time.monotonic() + delay * random.uniform(0.95, 1.05)
@@ -51,7 +59,8 @@ def main() -> None:
         except BlockingIOError:
             raise SystemExit("Guardian worker already running") from None
         collector: Collector = (
-            LiveCollector(settings.live, settings.timeout_seconds) if settings.live else Fixtures()
+            LiveCollector(settings.live, settings.timeout_seconds) if settings.live
+            else Fixtures(outage=settings.fixture_outage)
         )
         asyncio.run(schedule(settings, engine, collector))
 

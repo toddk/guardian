@@ -6,6 +6,9 @@ from pathlib import Path
 from sqlalchemy import Engine, URL, create_engine, event, text
 
 from guardian.collectors import Neighbor, Probe
+from guardian.config import Settings
+from guardian.engine import check_collectors, check_probes, new_device, probe_evidence
+from guardian.storage.retention import aggregate
 
 
 def database(path: Path) -> Engine:
@@ -22,27 +25,46 @@ def database(path: Path) -> Engine:
 
 
 def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | Probe],
-            status: str = "ok", retry_factor: int = 1) -> None:
+            status: str = "ok", retry_factor: int = 1, settings: Settings | None = None) -> None:
     with engine.begin() as db:
+        check_collectors(db, settings or Settings(), now, job, status)
+        if status == "error":
+            db.execute(text("DELETE FROM rule_state WHERE job=:job AND key NOT LIKE 'stale_collector:%'"),
+                       {"job": job})
+        batch = []
         for item in records:
             params = {**asdict(item), "now": now}
             if isinstance(item, Probe):
-                db.execute(text("""
+                probe_id = db.execute(text("""
                     INSERT INTO probe_results
                     (timestamp, probe_type, target, vantage, resolver, status, latency_ms, error_code)
                     VALUES (:now,:probe_type,:target,:vantage,:resolver,:status,:latency_ms,:error_code)
-                """), params)
+                    RETURNING id
+                """), params).scalar_one()
+                aggregate(db, now, item)
+                batch.append(probe_evidence(probe_id, now, item))
             else:
                 device_id = db.execute(text("""
                     INSERT INTO devices(display_name, interface, mac, first_seen, last_seen)
                     VALUES (:name,:interface,:mac,:now,:now)
-                    ON CONFLICT(interface,mac) DO UPDATE SET last_seen=:now RETURNING id
-                """), params).scalar_one()
-                db.execute(text("""
+                    ON CONFLICT(interface,mac) DO NOTHING RETURNING id
+                """), params).scalar_one_or_none()
+                is_new = device_id is not None
+                if device_id is None:
+                    device_id = db.execute(text("""
+                        UPDATE devices SET last_seen=:now
+                        WHERE interface=:interface AND mac=:mac RETURNING id
+                    """), params).scalar_one()
+                observation = db.execute(text("""
                     INSERT INTO device_observations
                     (device_id, observed_at, interface, ip, mac, source, confidence)
                     VALUES (:id,:now,:interface,:ip,:mac,:source,'medium')
-                """), {**params, "id": device_id})
+                    RETURNING id
+                """), {**params, "id": device_id}).scalar_one()
+                if is_new:
+                    new_device(db, device_id, observation, now, item)
+        if batch:
+            check_probes(db, job, now, batch)
         db.execute(text("""
             INSERT INTO collectors(job, attempted_at, completed_at, status, retry_factor)
             VALUES (:job,:now,:completed,:status,:factor)
