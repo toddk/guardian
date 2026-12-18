@@ -243,7 +243,8 @@ df -h /
 ```
 
 Expect `"mode": "live"`, your gateway, resolver and chosen targets. Reopen
-the SSH tunnel from step 4. Check that the dashboard says **Live data** and
+the SSH tunnel from step 4 or [enable LAN access over HTTPS](lan-access.md)
+for direct browser access without a tunnel. Check that the dashboard says **Live data** and
 the gateway timestamp advances. Live history starts empty. See
 [incident evidence and retention](incidents.md) for what to expect.
 

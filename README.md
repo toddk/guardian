@@ -11,6 +11,9 @@ It covers SSH, cloning, Docker, a simulated dashboard, live network settings,
 updates, backups and troubleshooting. You can run from a clone before the
 first signed release is available.
 
+**Already running Guardian?** [Enable HTTPS on your home network](docs/lan-access.md)
+to open the dashboard directly in a browser without keeping an SSH tunnel open.
+
 ## Run the demo on a development machine
 
 From the project root with Docker Compose v2 installed, run

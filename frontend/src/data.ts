@@ -90,3 +90,9 @@ export function baseline(probe: LatestProbe) {
 export function investigationPending(status: string) {
   return ["queued", "running", "deferred"].includes(status);
 }
+
+export function investigationHeaders(protocol: string, token: string, key: string) {
+  // On the LAN, the browser uses Authorization for the HTTPS proxy login.
+  const name = protocol === "https:" ? "X-Guardian-Authorization" : "Authorization";
+  return { [name]: "Bearer " + token, "Idempotency-Key": key };
+}

@@ -90,7 +90,7 @@ guardian_live ps -a
 curl -sS http://127.0.0.1:8000/readyz
 ```
 
-Reopen the existing SSH tunnel and refresh the dashboard. Expand a past
+Open the dashboard via [LAN HTTPS](lan-access.md) or the SSH tunnel. Expand a past
 incident or device observation and request a simulation. New open incidents
 are queued automatically. Older incidents and informational device notices
 require a manual request. Set `agent_auto: false` for manual requests only.
@@ -172,7 +172,8 @@ GUARDIAN_REAL_SMOKE=1 PYTHONPATH=src uv run --extra cloud python scripts/smoke-o
   Each attempt has its own budget. An expired lease records an interrupted
   run and permits another attempt. Policy failures stop immediately.
   Credentials omitted or a model outage leave monitoring independent.
-- The API remains loopback-only. Local readers can view sanitized run
+- The API port stays on loopback. The [optional HTTPS proxy](lan-access.md)
+  requires a separate dashboard login. Local readers can view sanitized run
   history. The POST requires a bearer token and a UUID `Idempotency-Key`.
   Retry an uncertain request with the same UUID. Concurrent new requests
   return 409, and additional manual jobs for the same incident within

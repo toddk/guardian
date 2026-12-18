@@ -1,0 +1,18 @@
+name: guardian-lan
+services:
+  proxy:
+    build: .
+    image: guardian-lan:local
+    # Linux only. Preserve the peer address and reach Guardian on host loopback.
+    network_mode: host
+    user: "10002:10002"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/config:uid=10002,gid=10002,mode=0700"]
+    volumes:
+      - /etc/guardian/lan/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/guardian-lan/data:/data
+    logging:
+      driver: local

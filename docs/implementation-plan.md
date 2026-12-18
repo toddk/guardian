@@ -62,7 +62,8 @@ Pi deployment checks still need a connected environment and explicit opt-in.
 
 ## 4. Operational hardening
 
-- [ ] Add authenticated TLS access, audited mutations, backups, restore tests and health checks.
+- [x] Provide opt-in [authenticated LAN access over HTTPS](lan-access.md).
+- [ ] Verify LAN access on the Pi, audited mutations, backups, restore tests and health checks.
 - [ ] Verify clean deployment on owner hardware, retention and optional notifications.
 
 ## 5. Optional integrations

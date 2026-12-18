@@ -1,0 +1,100 @@
+"""Linux CI only. Run the proxy on loopback against a synthetic upstream."""
+import base64
+import ipaddress
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+from http.client import HTTPSConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from deploy.lan import setup
+
+IP = "127.0.0.1"
+ORIGIN = "https://127.0.0.1:8443"
+ACTION = "/api/v1/incidents/1/investigate"
+PASSWORD = "synthetic-test-password"
+LOGIN = {"Authorization": "Basic " + base64.b64encode(f"guardian:{PASSWORD}".encode()).decode()}
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_GET(self):
+        assert self.headers["Host"] == "127.0.0.1:8000"
+        assert not self.headers.get("Authorization")
+        self.send_response(204)
+        self.end_headers()
+
+    def do_POST(self):
+        assert self.headers["Origin"] == "http://127.0.0.1:8000"
+        assert self.headers["Idempotency-Key"] == "example"
+        assert "X-Guardian-Authorization" not in self.headers
+        valid = self.headers.get("Authorization") == "Bearer synthetic-admin-token"
+        self.send_response(202 if valid else 401)
+        self.end_headers()
+
+
+def exercise(container: str) -> None:
+    for _ in range(30):
+        time.sleep(1)
+        cert = subprocess.run([
+            "docker", "exec", container, "cat", "/data/caddy/pki/authorities/local/root.crt",
+        ], text=True, capture_output=True)
+        if not cert.returncode:
+            break
+    else:
+        raise RuntimeError("No certificate")
+    context = ssl.create_default_context(cadata=cert.stdout)
+
+    def request(path="/", headers=None, source=IP, method="GET"):
+        conn = HTTPSConnection(IP, 8443, timeout=5, context=context, source_address=(source, 0))
+        try:
+            conn.request(method, path, headers=headers or {})
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
+    for path in ["/", "/api/v1/devices", "/healthz", "/assets/app.js"]:
+        assert request(path) == 401
+        assert request(path, LOGIN) == 204
+    assert request(headers={"Authorization": "Basic YTpi"}) == 401
+    assert request(headers={**LOGIN, "X-Forwarded-For": IP}, source="127.0.0.2") == 403
+    assert request(headers={**LOGIN, "Host": "other.example"}) != 204
+    assert request(headers=LOGIN, method="DELETE") == 405
+    headers = {**LOGIN, "Idempotency-Key": "example"}
+    assert request(ACTION, headers, method="POST") == 403
+    assert request(ACTION, {**headers, "Origin": "https://other.example"}, method="POST") == 403
+    headers["Origin"] = ORIGIN
+    assert request("/", headers, method="POST") == 403
+    assert request(ACTION, headers, method="POST") == 401
+    headers["X-Guardian-Authorization"] = "Bearer synthetic-admin-token"
+    assert request(ACTION, headers, method="POST") == 202
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory() as tmp, HTTPServer((IP, 8000), Fixture) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        config = Path(tmp) / "Caddyfile"
+        with patch("getpass.getpass", return_value=PASSWORD):
+            config.write_text(setup.render(ipaddress.IPv4Interface(IP + "/32"), setup.password_hash()))
+        config.chmod(0o644)
+        container = subprocess.check_output([
+            "docker", "run", "-d", "--network", "host", "--cap-drop", "ALL", "--read-only",
+            "--security-opt", "no-new-privileges:true", "--tmpfs", "/data:uid=10002,gid=10002",
+            "--tmpfs", "/config:uid=10002,gid=10002", "-v", f"{config}:/etc/caddy/Caddyfile:ro",
+            setup.IMAGE,
+        ], text=True).strip()
+        try:
+            exercise(container)
+        except Exception:
+            subprocess.run(["docker", "logs", container])
+            raise
+        finally:
+            subprocess.run(["docker", "rm", "-f", container], check=True)
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

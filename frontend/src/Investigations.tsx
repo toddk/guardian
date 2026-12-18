@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { investigationPending, read, stamp } from "./data.ts";
+import { investigationHeaders, investigationPending, read, stamp } from "./data.ts";
 
 type Attempt = {
   id: number;
@@ -129,7 +129,7 @@ export function Investigations({ incident }: { incident: { id: number } }) {
     try {
       const response = await fetch("/api/v1/" + path + "/investigate", {
         method: "POST",
-        headers: { Authorization: "Bearer " + token, "Idempotency-Key": crypto.randomUUID() },
+        headers: investigationHeaders(location.protocol, String(token), crypto.randomUUID()),
         redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
