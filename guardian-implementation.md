@@ -1,7 +1,7 @@
 # Home Network Guardian — Codex implementation brief
 
 ## Mission
-Build a local-first home network observability and AI-assisted troubleshooting utility, named Guardian. It runs on a Raspberry Pi 5 (8 GB, 64-bit Raspberry Pi OS Lite, Ethernet, preferably SSD) alongside an existing Netgear Orbi RBE771 mesh and Verizon Fios connection. It must not be an inline gateway or a dependency for household internet access. Develop on macOS or Linux; deploy on ARM64 Linux. Do not assume access to real hardware during development.
+Build a local-first home network observability and AI-assisted troubleshooting utility, named Guardian. Guardian’s core monitoring works independently of the router brand and internet service provider. The target deployment is a Raspberry Pi 5 (8 GB, 64-bit Raspberry Pi OS Lite, Ethernet, preferably SSD). It must not be an inline gateway or a dependency for household internet access. Develop on macOS or Linux; deploy on ARM64 Linux. Do not assume access to real hardware during development.
 
 The differentiator is an evidence-driven agent that investigates anomalies using bounded diagnostic tools, persistent history and explicit policies. Conventional software handles monitoring; the model is invoked only when reasoning is useful.
 
