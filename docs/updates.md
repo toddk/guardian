@@ -94,27 +94,109 @@ Codex does not need standing administrator access.
 
 ## 3. Install on a Pi
 
-Use a dedicated 64-bit Linux Pi with systemd, Python 3.11+, Docker Engine
-with Compose v2, Skopeo and Cosign 3 on the system PATH. Use trusted package
-sources and verified releases. Confirm Docker can run linux/arm64 images.
-For a private package, use a dedicated read-only package credential with
-access to this package via `sudo docker login ghcr.io`. Verify root's Skopeo
-and Cosign can read the same package. Protect Docker credentials on disk.
+Start with [Pi setup steps 1–5](pi-setup.md) for the OS, Docker, checkout,
+fixture rehearsal and live configuration. Stop the local demo. Continue
+here on the Pi **after the first signed release is published**. The
+managed installation uses the checkout for the host tools only.
 
-From a reviewed checkout run
+### Install the verification tools
+
+From the SSH session on the Pi, run
 
 ```sh
-sudo deploy/install.sh
-sudoedit /etc/guardian/update.env
-sudo systemctl start guardian-update.service
-sudo journalctl -u guardian-update.service -n 60
-curl -fsS http://127.0.0.1:8000/readyz
-sudo systemctl enable --now guardian-update.timer
+cd ~/guardian
+sudo apt install skopeo jq
+python3 --version
+sudo docker compose version
+sudo skopeo --version
 ```
 
-The installer copies the reviewed host files and installs the timer. It
-does not start a service. Use fixture mode for the first rehearsal. Every
-15 minutes plus jitter the host looks up stable, verifies the exact main
+The updater requires system Python 3.11+ and Cosign 3. If Cosign is
+missing, review [Sigstore's installation instructions](https://docs.sigstore.dev/cosign/system_config/installation/)
+and the [official releases](https://github.com/sigstore/cosign/releases).
+The following downloads the current Linux ARM64 binary only if the latest
+release is a stable 3.x. It checks the digest from GitHub's release metadata
+before installation. This bootstrap relies on GitHub and HTTPS.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  cd "$work"
+  curl -fsSL https://api.github.com/repos/sigstore/cosign/releases/latest -o release.json
+  jq -e '.tag_name | startswith("v3.")' release.json >/dev/null
+  jq -e '.assets[] | select(.name == "cosign-linux-arm64")' release.json > asset.json
+  hash=$(jq -er '.digest | select(startswith("sha256:")) | split(":")[1]' asset.json)
+  curl -fsSL "$(jq -er .browser_download_url asset.json)" -o cosign
+  printf '%s  cosign\n' "$hash" | sha256sum -c -
+  sudo install -m 0755 cosign /usr/local/bin/cosign
+  rm cosign asset.json release.json
+  cd /
+  rmdir "$work"
+)
+sudo cosign version
+```
+
+Stop on any error. Check that the version starts with v3 and that Cosign
+is on the system PATH, including for root.
+
+### Check access to the signed image
+
+For a public package, skip login. For a private package use
+`sudo docker login ghcr.io` and supply a username and a dedicated
+[read-only package token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+at the prompts. The account needs package access and the classic token
+needs `read:packages`. Keep the credential out of the checkout. Root's
+Docker configuration may store it on disk.
+
+```sh
+sudo skopeo inspect --no-tags --format '{{.Digest}}' docker://ghcr.io/toddk/guardian:stable
+```
+
+Expect `sha256:` followed by a digest. For access denied, check package
+visibility and root's credentials. For a missing tag, check the GitHub
+`publish` job before proceeding. The updater verifies the signature on
+that digest before running the image.
+
+### Install and start once
+
+```sh
+cd ~/guardian
+sudo deploy/install.sh
+sudoedit /etc/guardian/update.env
+```
+
+For the live setup from step 5, set the following two lines. For a dedicated
+simulation host leave the original fixture setting. The updater records the
+mode and repository and rejects later changes to them. Do not delete the
+state file to switch modes.
+
+```text
+GUARDIAN_REPO=toddk/guardian
+GUARDIAN_MODE=live
+```
+
+The installer copies the reviewed host files and installs the timer.
+It leaves both stopped. Start the service manually first.
+
+```sh
+sudo systemctl start guardian-update.service
+sudo journalctl -u guardian-update.service -n 60 --no-pager
+curl -fsS http://127.0.0.1:8000/readyz
+```
+
+Look for a successful deployment in the journal and confirm the dashboard
+shows the expected mode using [the SSH tunnel](pi-setup.md#4-try-the-dashboard-with-simulated-data).
+The updater is a one-shot task. `inactive (dead)` after a successful run
+is normal. The API and worker continue in Docker. Only after the first
+successful check, enable polling.
+
+```sh
+sudo systemctl enable --now guardian-update.timer
+sudo systemctl list-timers guardian-update.timer
+```
+
+Every 15 minutes plus jitter the host looks up stable, verifies the exact main
 workflow identity and GitHub issuer with Cosign, pulls by digest and checks
 architecture, revision and increasing CI run number. The very first install
 trusts the currently signed stable channel. The timer requests no inbound
@@ -137,18 +219,58 @@ status, repository, revision or error class. No inventory is sent. Delivery
 failure leaves deployment state intact. For GitHub-side failures, subscribe
 to GitHub Actions and Dependabot notifications separately.
 
-### Live mode is a separate opt-in
+### Operate the managed stack
 
-For a **fresh** deployment only, after reviewing the network authorization
-steps in [Pi validation](pi-validation.md), install a live configuration
-at `/etc/guardian/live.yaml` readable by container group 10001 (owner root,
-mode 0640). Keep the default data directory and set `GUARDIAN_MODE=live` in
-the host environment file before the first service run. Only the worker
-uses host networking. Verify Linux ping socket permissions for group 10001
-and passive discovery on the actual Pi. No privileged container is used.
-Configuration, mode, and host service updates require owner review.
-Changing the mode or repository of a recorded deployment fails closed.
-Re-run the reviewed installer to upgrade host files while the timer is stopped.
+To check for a new release immediately, run
+`sudo systemctl start guardian-update.service`. An unchanged digest leaves the
+containers alone. Stopping the timer pauses updates only.
+
+For routine operations after a successful install, paste this shortcut into
+each new SSH session. It reads the accepted digest and mode from local state.
+
+```sh
+guardian_managed() (
+  set -eu
+  cd /opt/guardian
+  state=$(sudo cat /var/lib/guardian/state.json)
+  image=$(printf '%s' "$state" | jq -er 'select(.pending == null) | .current.image')
+  mode=$(printf '%s' "$state" | jq -er .mode)
+  if [ "$mode" = live ]; then
+    set -- -f compose.yaml -f live.yaml "$@"
+  else
+    set -- -f compose.yaml "$@"
+  fi
+  sudo env GUARDIAN_IMAGE="$image" docker compose "$@"
+)
+guardian_managed ps
+guardian_managed logs --tail=60 api worker
+```
+
+Before stopping services or editing settings, run
+`sudo systemctl stop guardian-update.timer` and check
+`sudo systemctl is-active guardian-update.service`. Wait for `inactive`.
+For a failed or pending update follow [recovery](#4-recovery-rehearsal).
+
+- **Pause monitoring** with `guardian_managed stop api worker`. Resume with
+  `guardian_managed start api worker`.
+- **Change live settings** with `sudoedit /etc/guardian/live.yaml`.
+  Keep the same mode and default data directory. Validate and recreate
+  the services so Docker picks up the updated file.
+
+```sh
+guardian_managed run --rm --no-deps migrate python -c 'from guardian.config import load; c=load(); raise SystemExit(c.mode!="live" or str(c.data_dir)!="data")'
+```
+
+If validation succeeds, run
+
+```sh
+guardian_managed up -d --no-deps --force-recreate api worker
+```
+
+After either operation, confirm fresh samples via [step 7](pi-setup.md#7-check-and-operate-guardian)
+and resume polling with `sudo systemctl start guardian-update.timer`.
+To keep polling off across reboots, use `sudo systemctl disable --now guardian-update.timer`.
+For host service changes, re-run the reviewed installer while the timer is stopped.
 
 ## 4. Recovery rehearsal
 

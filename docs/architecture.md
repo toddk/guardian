@@ -33,14 +33,15 @@ database. This is a heuristic. MAC rotation can yield multiple rows, spoofing
 or reuse can conflate devices, and IP changes do not establish a new identity.
 The ARP table can be stale and omits many devices. Trust starts unknown.
 
-FastAPI serves the compiled React dashboard from the same origin. The Compose
+FastAPI serves the compiled React dashboard from the same origin. The default Compose
 worker has networking disabled. Native Linux supplies the interface address,
 ping binary and ARP table for live mode. There is no agent, packet capture,
 incident processing or cloud model dependency in this milestone.
 
 ## Delivery
 
-The root development Compose stack remains fixture-only. The independent
+The root Compose file defaults to fixtures. A local Linux build can opt
+into live monitoring with the explicit `deploy/live.yaml` override. The independent
 managed stack under deploy/ uses a signed ARM64 release digest, a host
 systemd timer and a local backup journal. Its optional live override gives
 only the worker host networking. See [delivery and recovery](updates.md).

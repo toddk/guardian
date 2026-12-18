@@ -4,7 +4,14 @@ A local network observer for a Raspberry Pi or development machine. The default
 dashboard shows **simulated data**. No API key, router access, root privileges
 or network discovery is needed to run fixtures.
 
-## Run the dashboard
+## First time on a Raspberry Pi?
+
+Follow the **[Raspberry Pi installation and operations guide](docs/pi-setup.md)**.
+It covers SSH, cloning, Docker, a simulated dashboard, live network settings,
+updates, backups and troubleshooting. You can run from a clone before the
+first signed release is available.
+
+## Run the demo on a development machine
 
 From the project root with Docker Compose v2 installed, run
 
@@ -17,7 +24,7 @@ successfully. A separate worker writes to the shared local volume. The initial
 batch has four devices and five checks. Select a probe to plot its history.
 The UI polls every five seconds. Expect another gateway sample in about 30
 seconds and a new guest device after about five minutes. Stop with
-`docker compose down`. The named volume persists. Compose runs fixtures only.
+`docker compose down`. The named volume persists. The default Compose file runs fixtures only.
 
 ## Automated updates
 
@@ -56,7 +63,7 @@ Environment files are examples only. Run migrations before starting either proce
 and whenever switching modes. Keep the database on local disk. Use separate
 data directories when monitoring different networks.
 
-See [Pi setup and manual checks](docs/pi-validation.md) before enabling live
+See [native Pi validation checklist](docs/pi-validation.md) before enabling live
 probes. Keep the unauthenticated API on loopback. Do not expose it on your LAN.
 Raw data accumulates until retention jobs are implemented.
 

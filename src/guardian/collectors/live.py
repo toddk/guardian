@@ -18,10 +18,17 @@ class Failure(Exception):
 
 
 async def ping(scope: Live, timeout: float) -> None:
-    proc = await asyncio.create_subprocess_exec(
-        "ping", "-n", "-I", scope.interface, "-c", "1", "-W", str(timeout), str(scope.gateway),
-        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-    )
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ping", "-n", "-I", scope.interface, "-c", "1", "-W", str(timeout), str(scope.gateway),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        raise Failure("ping_missing") from None
+    except PermissionError:
+        raise Failure("ping_exec_denied") from None
+    except OSError:
+        raise Failure("ping_start_failed") from None
     try:
         status = await proc.wait()
     finally:

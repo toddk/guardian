@@ -45,14 +45,31 @@ def test_passive_inventory(scope):
 
 
 @pytest.mark.anyio
-async def test_gateway(scope):
-    proc = AsyncMock(returncode=1)
-    proc.wait.return_value = 1
+@pytest.mark.parametrize("exit_code,expected", [(0, None), (1, "timeout"), (2, "ping_unavailable")])
+async def test_gateway(scope, exit_code, expected):
+    proc = AsyncMock(returncode=exit_code)
+    proc.wait.return_value = exit_code
     with patch.object(linux, "source_address", return_value=SOURCE), \
             patch.object(asyncio, "create_subprocess_exec", return_value=proc) as spawn:
         result, = await live.LiveCollector(scope, 2).collect("gateway")
     assert spawn.call_args.args == ("ping", "-n", "-I", "eth0", "-c", "1", "-W", "2", "192.168.1.1")
-    assert result.error_code == "timeout"
+    assert result.error_code == expected
+    assert result.status == ("ok" if exit_code == 0 else "error")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error,expected", [
+    (FileNotFoundError(), "ping_missing"),
+    (PermissionError("Operation not permitted"), "ping_exec_denied"),
+    (OSError("cannot spawn"), "ping_start_failed"),
+])
+async def test_gateway_launch_failure(scope, error, expected):
+    with patch.object(linux, "source_address", return_value=SOURCE), \
+            patch.object(asyncio, "create_subprocess_exec", side_effect=error):
+        result, = await live.LiveCollector(scope, 2).collect("gateway")
+    assert result.status == "error"
+    assert result.latency_ms is None
+    assert result.error_code == expected
 
 
 @pytest.mark.anyio

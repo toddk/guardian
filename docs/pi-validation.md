@@ -1,4 +1,8 @@
-# Raspberry Pi 5 setup and manual validation
+# Raspberry Pi 5 native validation checklist
+
+For initial installation and daily operation, start with the
+[Raspberry Pi guide](pi-setup.md). This checklist covers a separate native
+development setup and manual checks.
 
 These are owner checks. No hardware validation has been performed.
 
