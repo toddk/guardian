@@ -1,0 +1,377 @@
+import asyncio
+import json
+import time
+from unittest.mock import patch
+from uuid import uuid4
+
+import httpx
+import pytest
+from alembic import command
+from alembic.config import Config
+from pydantic import ValidationError
+from sqlalchemy import text
+
+from guardian.agent.providers import Fake
+from guardian.agent.queue import claim, enqueue, finish
+from guardian.agent.schema import Decision, Unavailable
+from guardian.agent.tools import Dispatcher
+from guardian.agent.worker import investigate
+from guardian.api import create_app
+from guardian.collectors import Neighbor, Probe
+from guardian.collectors.fixture import Fixtures
+from guardian.config import Settings
+from guardian.storage import database, persist
+from guardian.worker import run_once
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def store(tmp_path):
+    engine = database(tmp_path / "agent.db")
+    cfg = Config("alembic.ini")
+    cfg.attributes["engine"] = engine
+    command.upgrade(cfg, "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def settings():
+    return Settings(agent_provider="fake")
+
+
+def outage(store, settings):
+    for t in range(4):
+        persist(store, "gateway", time.time()-10+t,
+                [Probe("gateway", "192.0.2.1", "demo0", None, "error", None, "timeout")],
+                "degraded", settings=settings)
+
+
+def query(store, sql):
+    with store.connect() as db:
+        return db.execute(text(sql)).one()
+
+
+def api(store, settings):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, store)),
+                             base_url="http://localhost/api/v1/")
+
+
+def choose(tool, target=None, device_id=None):
+    return Decision(tool=tool, target=target, device_id=device_id, findings=None)
+
+
+async def test_auto_fixture_to_audited_outcome(store, settings):
+    fixture = Fixtures(outage=True)
+    for _ in range(4):
+        await run_once(store, fixture, "gateway", settings=settings)
+    assert query(store, "SELECT trigger,status FROM jobs") == ("automatic", "queued")
+    assert await investigate(store, settings)
+    assert not await investigate(store, settings)
+    async with api(store, settings) as client:
+        history = (await client.get("incidents/1/investigations")).json()
+        assert history["jobs"][0]["status"] == "completed"
+        run = (await client.get("agent-runs/1")).json()
+        assert run["outcome"]["incident_id"] == 1
+        assert run["outcome"]["status"] == "inconclusive"
+        assert len(run["context"]) == 3
+        assert [t["tool"] for t in run["tools"]] == [
+            "get_probe_history", "get_network_baseline", "record_findings"]
+        assert all(t["decision"] == "allowed" for t in run["tools"])
+        assert (await client.get("agent-runs/999")).status_code == 404
+        assert (await client.get("incidents/1")).json()["state"] == "open"
+
+
+async def test_disabled_and_manual_authentication(store, monkeypatch):
+    token = "a" * 40
+    monkeypatch.setenv("GUARDIAN_ADMIN_TOKEN", token)
+    settings = Settings()
+    outage(store, settings)
+    assert query(store, "SELECT count(*) FROM jobs")[0] == 0
+    assert not await investigate(store, settings)
+    path = "incidents/1/investigate"
+    headers = {"Idempotency-Key": str(uuid4())}
+    async with api(store, settings) as client:
+        assert (await client.post(path, headers=headers)).status_code == 403
+    settings = Settings(agent_provider="fake", agent_auto=False)
+    async with api(store, settings) as client:
+        assert (await client.post(path, headers=headers)).status_code == 401
+        headers["Authorization"] = f"Bearer {token}"
+        assert (await client.post(path, headers={**headers, "Origin": "https://other.example"})).status_code == 403
+        assert (await client.post(path, headers=headers)).status_code == 202
+        other = {**headers, "Idempotency-Key": str(uuid4())}
+        assert (await client.post(path, headers=other)).status_code == 409
+        assert (await client.post(path, headers=headers)).json() == {"job_id": 1}
+        assert await investigate(store, settings)
+        assert (await client.post(path, headers=headers)).json() == {"job_id": 1}
+        headers["Idempotency-Key"] = str(uuid4())
+        assert (await client.post(path, headers=headers)).status_code == 429
+        assert token not in (await client.get("agent-runs/1")).text
+
+
+async def test_restart_lease_fence_and_no_overlap(store, settings):
+    outage(store, settings)
+    now = time.time()
+    first = claim(store, settings, "first", now)
+    assert first and claim(store, settings, "second", now+1) is None
+    store.dispose()
+    second = claim(store, settings, "second", now+80)
+    assert second.job == first.job and second.attempt == 2
+    finish(store, first, now+81, None, {"late": True})
+    assert query(store, "SELECT status,outcome FROM agent_runs WHERE id=1") == ("interrupted", None)
+    assert query(store, "SELECT status FROM jobs")[0] == "running"
+    finish(store, second, now+82, None, None)
+    assert query(store, "SELECT status FROM jobs")[0] == "completed"
+
+
+class Offline(Fake):
+    async def next(self, context, remaining):
+        raise Unavailable("private provider detail")
+
+
+async def test_offline_backoff_and_continued_collection(store, settings):
+    outage(store, settings)
+    assert await investigate(store, settings, Offline())
+    row = query(store, "SELECT * FROM jobs")
+    assert row.status == "deferred" and row.next_attempt_at > time.time()+25
+    assert not await investigate(store, settings, Offline())
+    fixture = Fixtures()
+    for _ in range(2):
+        assert await run_once(store, fixture, "gateway", settings=settings)
+    assert query(store, "SELECT state FROM incidents")[0] == "recovered"
+    for _ in range(2):
+        with store.begin() as db:
+            db.execute(text("UPDATE jobs SET next_attempt_at=0"))
+        assert await investigate(store, settings, Offline())
+    assert query(store, "SELECT status,attempts FROM jobs") == ("failed", 3)
+    assert not await investigate(store, settings, Offline())
+
+
+@pytest.mark.parametrize("call", [
+    choose("shell", "secret"), choose("get_device_history", device_id=555),
+    choose("test_connectivity", "http://169.254.169.254"), choose("resolve_dns", "gateway"),
+    choose("get_probe_history", "secret"), choose("resolve_dns", "unapproved.example"),
+])
+async def test_policy_denies_and_redacts(store, settings, call):
+    class Adversary(Fake):
+        async def next(self, context, remaining):
+            return call
+
+    cfg = settings.model_copy(update={"agent_active_probes": True})
+    outage(store, cfg)
+    with patch("guardian.agent.tools.Dispatcher.diagnostic") as active:
+        await investigate(store, cfg, Adversary())
+        active.assert_not_called()
+    assert query(store, "SELECT decision,arguments FROM tool_executions") == ("denied", "{}")
+    assert query(store, "SELECT status,outcome FROM agent_runs") == ("failed", None)
+
+
+@pytest.mark.parametrize("invalid", ["wrong_id", "unknown_ref", "contradiction", "resolved"])
+async def test_unsupported_findings(store, settings, invalid):
+    class BadResult(Fake):
+        async def next(self, context, remaining):
+            step = await super().next(context, remaining)
+            if step.findings:
+                hypothesis = step.findings.hypotheses[0]
+                if invalid == "wrong_id":
+                    step.findings.incident_id += 1
+                elif invalid == "unknown_ref":
+                    hypothesis.supporting = ["tool-999-1"]
+                elif invalid == "contradiction":
+                    hypothesis.contradicting = hypothesis.supporting
+                else:
+                    step.findings.status = "resolved"
+            return step
+
+    outage(store, settings)
+    await investigate(store, settings, BadResult())
+    assert query(store, "SELECT status,outcome FROM agent_runs") == ("failed", None)
+    assert query(store, "SELECT decision FROM tool_executions WHERE tool='record_findings'")[0] == "denied"
+
+
+async def test_privacy_and_all_read_tools(store, settings):
+    outage(store, settings)
+    malicious = Neighbor("secret instructions", "secret interface", "192.168.1.9",
+                         "00:00:11:22:aa:bb", "fixture")
+    persist(store, "inventory", time.time(), [malicious], settings=settings)
+    assert query(store, "SELECT count(*) FROM jobs")[0] == 1
+    task = claim(store, settings, "fake", time.time())
+    dispatch = Dispatcher(store, settings, task)
+    for tool in ["get_device_inventory", "get_network_baseline", "get_recent_events", "get_probe_history"]:
+        await dispatch.dispatch(choose(tool))
+    await dispatch.dispatch(choose("get_device_history", device_id=1))
+    context = json.dumps(dispatch.context())
+    for private in ("192.168", "192.0.2.1", "secret", malicious.mac, "demo0"):
+        assert private not in context
+    assert "device_id" in context
+
+
+async def test_simulated_probes_and_rate_limit(store):
+    settings = Settings(agent_provider="fake", agent_active_probes=True)
+    outage(store, settings)
+    dispatch = Dispatcher(store, settings, claim(store, settings, "fake", time.time()))
+    with patch("guardian.agent.tools.linux.source_address") as source:
+        await dispatch.dispatch(choose("test_connectivity", "gateway"))
+        await dispatch.dispatch(choose("resolve_dns", "host-1"))
+        from guardian.agent.schema import Denied
+        with pytest.raises(Denied, match="probe_cooldown"):
+            await dispatch.dispatch(choose("test_connectivity", "gateway"))
+        source.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["timeout", "token_limit", "tool_limit"])
+async def test_budgets(store, reason):
+    class Loop(Fake):
+        async def next(self, context, remaining):
+            if reason == "timeout":
+                await asyncio.sleep(2)
+            if reason == "token_limit":
+                self.input_tokens = remaining+1
+            return choose("get_probe_history")
+
+    settings = Settings(agent_provider="fake", agent_seconds=0.1)
+    outage(store, settings)
+    await investigate(store, settings, Loop())
+    assert query(store, "SELECT error_code FROM agent_runs")[0] == reason
+    assert query(store, "SELECT count(*) FROM tool_executions")[0] == (8 if reason == "tool_limit" else 0)
+
+
+async def test_cloud_disabled_in_fixtures_and_missing_key_deferred(store, scope, monkeypatch):
+    with pytest.raises(ValidationError):
+        Settings(agent_provider="openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = Settings(mode="live", live=scope, agent_provider="openai")
+    outage(store, config)
+    await investigate(store, config)
+    assert query(store, "SELECT status FROM jobs")[0] == "deferred"
+    assert query(store, "SELECT error_code FROM agent_runs")[0] == "provider_unavailable"
+
+
+async def test_provider_change_never_escalates_consent(store, scope, settings):
+    with store.begin() as db:
+        persist_item = Neighbor("test", "demo", "192.0.2.1", "02:01:02:03:04:05", "fixture")
+        persist(store, "inventory", time.time(), [persist_item], settings=settings)
+        enqueue(db, 1, "fake", time.time())
+    config = Settings(mode="live", live=scope, agent_provider="openai")
+    assert not await investigate(store, config)
+    assert query(store, "SELECT status FROM jobs")[0] == "cancelled"
+
+
+async def test_sdk_transport_when_installed(store, scope, monkeypatch):
+    """Run the actual SDK against an intercepted Responses API in cloud-enabled CI."""
+    pytest.importorskip("agents")
+    monkeypatch.setenv("GUARDIAN_MODEL", "gpt-4.1-mini")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-key-for-intercepted-http")
+    config = Settings(mode="live", live=scope, agent_provider="openai")
+    outage(store, config)
+    calls = []
+
+    async def intercept(self, request):
+        calls.append(request)
+        output = {
+            "tool": "record_findings", "device_id": None, "target": None,
+            "findings": {"incident_id": 1, "summary": "Three checks failed.",
+                         "hypotheses": [{"description": "ICMP may be filtered.",
+                                         "supporting": ["opening-1"], "contradicting": []}],
+                         "limitations": ["Other traffic may work."], "confidence": "low",
+                         "recommended_next_steps": ["Compare DNS."], "status": "inconclusive"}
+        }
+        return httpx.Response(200, json={
+            "id": "resp_test", "object": "response", "created_at": 1700000000,
+            "model": "gpt-4.1-mini", "status": "completed", "tools": [], "tool_choice": "auto",
+            "parallel_tool_calls": False, "output": [{
+                "type": "message", "id": "msg_test", "role": "assistant", "status": "completed",
+                "content": [{"type": "output_text", "text": json.dumps(output), "annotations": []}],
+            }],
+            "usage": {"input_tokens": 300, "output_tokens": 80, "total_tokens": 380,
+                      "input_tokens_details": {"cached_tokens": 0},
+                      "output_tokens_details": {"reasoning_tokens": 0}},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    assert await investigate(store, config)
+    request, = calls
+    body = json.loads(request.content)
+    assert str(request.url) == "https://api.openai.com/v1/responses"
+    assert body["store"] is False and body["max_output_tokens"] <= 1200
+    assert b"192.0.2.1" not in request.content and b"demo0" not in request.content
+    assert query(store, "SELECT status,input_tokens,output_tokens FROM agent_runs") == (
+        "completed", 300, 80)
+
+
+async def test_live_probe_policy_reuses_bounded_collector(store, scope):
+    cfg = Settings(mode="live", live=scope, agent_provider="fake", agent_active_probes=True)
+    outage(store, cfg)
+    dispatch = Dispatcher(store, cfg, claim(store, cfg, "fake", time.time()))
+    with patch("guardian.agent.tools.linux.source_address", return_value="192.168.1.2"), \
+            patch("guardian.agent.tools.resolve", return_value=[]) as dns, \
+            patch("guardian.agent.tools.LiveCollector.external", return_value=[]) as endpoint:
+        await dispatch.dispatch(choose("resolve_dns", "host-1"))
+        await dispatch.dispatch(choose("test_connectivity", "host-2"))
+    dns.assert_awaited_once_with(scope, scope.allowed_hosts[0], "192.168.1.2", cfg.timeout_seconds)
+    endpoint.assert_awaited_once_with(scope.allowed_hosts[1], "192.168.1.2")
+
+
+async def test_cloud_request_size_guard_never_sends_oversize(monkeypatch):
+    from types import SimpleNamespace
+    from guardian.agent.providers import OpenAIProvider
+    from guardian.agent.schema import Denied
+
+    monkeypatch.setenv("GUARDIAN_MODEL", "mock-model")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    agents = SimpleNamespace(
+        ModelSettings=lambda **kwargs: kwargs, RunConfig=lambda **kwargs: kwargs,
+        Agent=lambda **kwargs: kwargs, OpenAIResponsesModel=lambda **kwargs: kwargs,
+    )
+
+    async def run(agent, data, **kwargs):
+        http = agent["model"]["openai_client"]["http_client"]
+        await http.post("https://api.openai.com/v1/responses", content=data)
+
+    agents.Runner = SimpleNamespace(run=run)
+    openai = SimpleNamespace(AsyncOpenAI=lambda **kwargs: kwargs)
+    with patch("guardian.agent.providers.sdk", return_value=(agents, openai)), \
+            patch.object(httpx.AsyncHTTPTransport, "handle_async_request") as send:
+        with pytest.raises(Denied, match="token_limit"):
+            await OpenAIProvider().next({"synthetic": "x" * 2000}, 1024)
+        send.assert_not_called()
+
+
+async def test_provider_wait_does_not_hold_sqlite_or_block_collector(store, settings):
+    entered = asyncio.Event()
+    resume = asyncio.Event()
+
+    class Waiting(Fake):
+        async def next(self, context, remaining):
+            entered.set()
+            await resume.wait()
+            return await super().next(context, remaining)
+
+    outage(store, settings)
+    task = asyncio.create_task(investigate(store, settings, Waiting()))
+    await asyncio.wait_for(entered.wait(), 1)
+    try:
+        assert await run_once(store, Fixtures(), "external", settings=settings)
+        assert not task.done()
+        assert not await investigate(store, settings)
+    finally:
+        resume.set()
+        await task
+    assert query(store, "SELECT count(*) FROM agent_runs")[0] == 1
+
+
+async def test_retention_respects_pending_investigations(store, settings):
+    from guardian.storage.retention import expire
+
+    outage(store, settings)
+    for _ in range(2):
+        await run_once(store, Fixtures(), "gateway", settings=settings)
+    future = time.time() + 200*86400
+    expire(store, settings, future)
+    assert query(store, "SELECT count(*) FROM incidents")[0] == 1
+    await investigate(store, settings)
+    assert query(store, "SELECT count(*) FROM tool_executions")[0] == 3
+    expire(store, settings, future)
+    for table in ("jobs", "agent_runs", "tool_executions"):
+        assert query(store, f"SELECT count(*) FROM {table}")[0] == 0

@@ -78,6 +78,8 @@ class Deployment:
         files = ["-f", "compose.yaml"]
         if self.mode == "live":
             files.extend(["-f", "live.yaml"])
+            if os.getenv("GUARDIAN_AGENT_ENV") == "1":
+                files.extend(["-f", "agent.yaml"])
         return command("docker", "compose", *files, *args, image=release["image"], timeout=timeout)
 
     def candidate(self) -> dict | None:

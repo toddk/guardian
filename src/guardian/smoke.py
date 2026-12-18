@@ -8,6 +8,7 @@ import httpx
 from alembic import command
 from alembic.config import Config
 
+from guardian.agent.worker import investigate
 from guardian.api import create_app
 from guardian.collectors.fixture import Fixtures
 from guardian.config import Settings
@@ -29,7 +30,7 @@ async def check(api: httpx.AsyncClient, mode: str, since: float) -> None:
 
 
 async def offline(directory: Path) -> None:
-    settings = Settings(data_dir=directory)
+    settings = Settings(data_dir=directory, agent_provider="fake")
     if settings.database.exists():
         raise RuntimeError("smoke test requires an empty database directory")
     engine = database(settings.database)
@@ -47,7 +48,7 @@ async def offline(directory: Path) -> None:
         # Exercise the threshold, deduplication and recovery without network access.
         outage = Fixtures(outage=True)
         for expected in [0, 0, 1, 1, 1, 0]:
-            await run_once(engine, outage, "gateway")
+            await run_once(engine, outage, "gateway", settings=settings)
             info = (await api.get("/api/v1/overview")).json()
             if info["open_incidents"] != expected:
                 raise RuntimeError("unexpected active incident count")
@@ -57,6 +58,13 @@ async def offline(directory: Path) -> None:
         issue = (await api.get(f"/api/v1/incidents/{recovered[0]['id']}")).json()
         if len(issue["evidence"]) != 3 or len(issue["recovery"]) != 2:
             raise RuntimeError("missing incident evidence")
+        if not await investigate(engine, settings):
+            raise RuntimeError("automatic investigation was not queued")
+        history = (await api.get(f"/api/v1/incidents/{issue['id']}/investigations")).json()
+        attempt = history["jobs"][0]["attempts"][0]
+        audit = (await api.get(f"/api/v1/agent-runs/{attempt['id']}")).json()
+        if audit["status"] != "completed" or audit["outcome"]["status"] != "resolved":
+            raise RuntimeError("offline investigation failed")
     engine.dispose()
 
 

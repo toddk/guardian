@@ -1,0 +1,195 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { investigationPending, read, stamp } from "./data.ts";
+
+type Attempt = {
+  id: number;
+  status: string;
+  model: string;
+  started_at: string;
+  error_code: string | null;
+};
+type History = {
+  provider: "disabled" | "fake" | "openai";
+  manual_enabled: boolean;
+  jobs: {
+    id: number;
+    provider: string;
+    trigger: string;
+    status: string;
+    created_at: string;
+    next_attempt_at: string;
+    attempts: Attempt[];
+  }[];
+};
+type Report = {
+  summary: string;
+  confidence: string;
+  status: string;
+  hypotheses: { description: string; supporting: string[]; contradicting: string[] }[];
+  limitations: string[];
+  recommended_next_steps: string[];
+};
+type Audit = Attempt & {
+  incident_id: number;
+  input_tokens: number;
+  output_tokens: number;
+  context: unknown[];
+  outcome: Report | null;
+  tools: {
+    tool: string;
+    decision: string;
+    arguments: unknown;
+    duration_ms: number | null;
+    error_code: string | null;
+    result: unknown[];
+  }[];
+};
+
+function Findings({ report }: { report: Report }) {
+  return (
+    <div className="findings">
+      <strong>{report.summary}</strong>
+      <small>{report.status} · {report.confidence} confidence</small>
+      <h4>Hypotheses</h4>
+      {report.hypotheses.map((h, i) => (
+        <p key={i}>
+          {h.description}
+          <small>Supporting evidence · {h.supporting.join(", ")}</small>
+          <small>Contradicting evidence · {h.contradicting.join(", ") || "None cited"}</small>
+        </p>
+      ))}
+      <h4>Limitations</h4>
+      <ul>{report.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      <h4>Suggested checks</h4>
+      <ol>{report.recommended_next_steps.map((item, i) => <li key={i}>{item}</li>)}</ol>
+    </div>
+  );
+}
+
+function AuditTrail({ audit }: { audit: Audit }) {
+  return (
+    <>
+      {audit.outcome && <Findings report={audit.outcome} />}
+      <details>
+        <summary>Run #{audit.id} · {audit.tools.length} calls · {audit.input_tokens + audit.output_tokens} tokens</summary>
+        <h4>Incident evidence</h4>
+        <pre>{JSON.stringify(audit.context, null, 2)}</pre>
+        {audit.tools.map((tool, i) => (
+          <details key={i}>
+            <summary>
+              {tool.tool} · {tool.decision} · {tool.duration_ms ?? "—"} ms {tool.error_code}
+            </summary>
+            <pre>{JSON.stringify({ arguments: tool.arguments, result: tool.result }, null, 2)}</pre>
+          </details>
+        ))}
+      </details>
+    </>
+  );
+}
+
+export function Investigations({ incident }: { incident: { id: number } }) {
+  const [history, setHistory] = useState<History>();
+  const [audit, setAudit] = useState<Audit>();
+  const [selected, select] = useState<number>();
+  const [offset, setOffset] = useState(0);
+  const [reload, refresh] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const path = "incidents/" + incident.id;
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await read<History>(path + "/investigations?limit=6&offset=" + offset);
+        if (!active) return;
+        const attempts = result.jobs.slice(0, 5).flatMap(job => job.attempts);
+        const id = attempts.find(attempt => attempt.id === selected)?.id ?? attempts[0]?.id;
+        const run = id ? await read<Audit>("agent-runs/" + id) : undefined;
+        if (active) {
+          setHistory(result);
+          setAudit(run);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, [incident, path, selected, offset, reload]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const token = new FormData(form).get("token");
+    form.reset();
+    setMessage("");
+    setSending(true);
+    try {
+      const response = await fetch("/api/v1/" + path + "/investigate", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Idempotency-Key": crypto.randomUUID() },
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) {
+        select(undefined);
+        setOffset(0);
+        refresh(n => n + 1);
+        setMessage("Investigation requested.");
+      } else {
+        if (response.status === 429) setMessage("Wait a minute before requesting another run.");
+        else if (response.status === 409) setMessage("An investigation is already active.");
+        else setMessage("Request denied. Check the management token and server settings.");
+      }
+    } catch {
+      setMessage("Could not confirm the request. Check the job list before retrying.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (!history) return <small>{failed ? "Investigation history unavailable" : "Loading investigations…"}</small>;
+  const busy = history.jobs.some(job => investigationPending(job.status));
+  return (
+    <div className="investigations">
+      <div className="row">
+        <h3>Investigations</h3>
+        <small>{history.provider === "fake" ? "Local simulation" :
+          history.provider === "openai" ? "OpenAI · sanitized evidence" : "Disabled"}</small>
+      </div>
+      {history.manual_enabled && offset === 0 && !busy && (
+        <form className="row" onSubmit={submit}>
+          <input type="password" name="token" autoComplete="off" required
+            placeholder="Management token" aria-label="Management token" />
+          <button disabled={sending}>{sending ? "Requesting…" : "Investigate"}</button>
+        </form>
+      )}
+      {failed && <p role="alert">Could not refresh audit history.</p>}
+      {message && <small role="status">{message}</small>}
+      {history.jobs.slice(0, 5).map(job => (
+        <div className="job" key={job.id}>
+          <strong>Job #{job.id} · {job.status}</strong>
+          <small>{job.provider} · {job.trigger} · {stamp(job.created_at)}
+            {job.status === "deferred" && " · retry after " + stamp(job.next_attempt_at)}
+          </small>
+          {job.attempts.map(run => (
+            <div key={run.id}>
+              <button aria-expanded={audit?.id === run.id} onClick={() => select(run.id)}>
+                #{run.id} · {run.model} · {run.status} {run.error_code} · {stamp(run.started_at)}
+              </button>
+              {audit?.id === run.id && <AuditTrail audit={audit} />}
+            </div>
+          ))}
+        </div>
+      ))}
+      {(offset > 0 || history.jobs.length > 5) && (
+        <div className="row">
+          <button disabled={offset === 0} onClick={() => setOffset(offset - 5)}>Newer jobs</button>
+          <button disabled={history.jobs.length <= 5} onClick={() => setOffset(offset + 5)}>Older jobs</button>
+        </div>
+      )}
+    </div>
+  );
+}

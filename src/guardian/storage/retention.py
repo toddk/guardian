@@ -50,5 +50,7 @@ def expire(engine: Engine, settings: Settings, now: float) -> None:
         db.execute(text("""
             DELETE FROM network_events WHERE id IN (
                 SELECT event_id FROM incidents WHERE state!='open' AND updated_at < :closed
+                  AND NOT EXISTS (SELECT 1 FROM jobs WHERE incident_id=incidents.id
+                                  AND status IN ('queued','running','deferred'))
             )
         """), cutoffs)

@@ -231,6 +231,11 @@ without enrolling this host in managed fixture mode.
 
 ## 7. Check and operate Guardian
 
+[Optional investigation setup and migration 003](investigations.md#upgrade-an-existing-live-pi-from-a-clone)
+covers local simulation, manual requests and the OpenAI provider. If you
+enable credentials, use that guide’s extended Compose shortcut for future
+operations.
+
 ```sh
 curl -sS http://127.0.0.1:8000/readyz
 curl -fsS http://127.0.0.1:8000/api/v1/overview | python3 -m json.tool

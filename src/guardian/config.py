@@ -23,6 +23,12 @@ class Settings(BaseModel):
     external_seconds: int = Field(default=60, ge=10, le=3600)
     inventory_seconds: int = Field(default=300, ge=10, le=86400)
     timeout_seconds: float = Field(default=3, ge=0.5, le=8)
+    agent_provider: Literal["disabled", "fake", "openai"] = "disabled"
+    agent_auto: bool = Field(default=True, strict=True)
+    agent_active_probes: bool = Field(default=False, strict=True)
+    agent_token_limit: int = Field(default=32000, ge=1, le=100000)
+    agent_seconds: float = Field(default=60, ge=0.1, le=60)
+    agent_max_calls: int = Field(default=8, ge=1, le=8)
     fixture_outage: bool = Field(default=False, strict=True)
     raw_days: int = Field(default=14, ge=1, le=3650)
     hourly_days: int = Field(default=90, ge=1, le=3650)
@@ -33,6 +39,8 @@ class Settings(BaseModel):
     def check_mode(self) -> Self:
         if (self.mode == "live") != (self.live is not None):
             raise ValueError("live settings required only in live mode")
+        if self.agent_provider == "openai" and self.mode != "live":
+            raise ValueError("cloud investigations require live mode")
         if self.live and self.fixture_outage:
             raise ValueError("fixture outages are disabled in live mode")
         return self

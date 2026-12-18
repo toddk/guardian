@@ -37,7 +37,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check src tests migrations deploy scripts
       - run: uv run --locked mypy src
-      - run: uv run --locked pytest -q
+      - run: uv run --locked --extra cloud pytest -q
       - run: |
           docker compose config --quiet
           export GUARDIAN_IMAGE=guardian:ci

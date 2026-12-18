@@ -17,15 +17,16 @@ dependencies, host routing and operating system.
   endpoint accepts a probe destination. Ping receives an argument array.
   The only LAN target is the authorized gateway.
 - **Disclosure.** Live mode exposes the approved names and source IP to the
-  resolver, and synthetic traffic to the chosen HTTPS providers. No inventory,
-  credentials, browsing data or packets go to a model. No model runs. Logs
+  resolver, and synthetic traffic to the chosen HTTPS providers. The cloud
+  investigator is opt-in and uses [minimized evidence](investigations.md#privacy-and-limits).
+  Device IDs can be correlated across calls. Logs
   for unexpected collector failures include only job and exception class.
   Keep the configuration free of secrets. Use a private account and restrict
   data directory access. SQLite is unencrypted. Evidence snapshots can
   include IPs, MACs and labels after individual raw observations expire.
   [Retention](incidents.md#history-and-retention) excludes backups.
 - **Browser and local access.** Keep loopback publishing, host checks,
-  read-only routes and same-origin access. UI text uses React escaping. Local
+  same-origin access and bearer authentication for investigation requests. UI text uses React escaping. Local
   users and processes with host access may read data. Host validation alone
   provides no authentication. Use SSH for remote access. LAN access must
   wait for authenticated TLS, authorization, mutation auditing and CSRF
@@ -34,9 +35,10 @@ dependencies, host routing and operating system.
   query limits and a single scheduler limit load. Watch disk usage as the database and
   backups grow. Household traffic never depends on Guardian.
 
-Future tools must enforce scope and budgets outside the model. Treat all
-tool output and model responses as untrusted. Require explicit cloud opt-in,
-minimize evidence, pseudonymize identities and validate referenced records.
+The dispatcher limits actions, validates references and keeps model text
+out of commands. A valid citation does not prove a conclusion. Treat findings
+as untrusted. The dashboard renders them as plain text. Keep worker credentials
+and API management tokens separate and protect local Docker access.
 
 ## Release trust boundary
 

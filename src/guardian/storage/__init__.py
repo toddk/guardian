@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import Engine, URL, create_engine, event, text
 
+from guardian.agent.queue import enqueue
 from guardian.collectors import Neighbor, Probe
 from guardian.config import Settings
 from guardian.engine import check_collectors, check_probes, new_device, probe_evidence
@@ -27,7 +28,10 @@ def database(path: Path) -> Engine:
 def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | Probe],
             status: str = "ok", retry_factor: int = 1, settings: Settings | None = None) -> None:
     with engine.begin() as db:
-        check_collectors(db, settings or Settings(), now, job, status)
+        config = settings or Settings()
+        auto = config.agent_auto and config.agent_provider != "disabled"
+        previous = db.scalar(text("SELECT coalesce(max(id),0) FROM incidents")) if auto else 0
+        check_collectors(db, config, now, job, status)
         if status == "error":
             db.execute(text("DELETE FROM rule_state WHERE job=:job AND key NOT LIKE 'stale_collector:%'"),
                        {"job": job})
@@ -72,3 +76,9 @@ def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | P
                 completed_at=coalesce(:completed, collectors.completed_at)
         """), {"job": job, "now": now, "completed": None if status == "error" else now,
                "status": status, "factor": retry_factor})
+        if auto:
+            opened = db.scalars(text("""
+                SELECT id FROM incidents WHERE id>:previous AND state='open'
+            """), {"previous": previous}).all()
+            for incident in opened:
+                enqueue(db, incident, config.agent_provider, now)

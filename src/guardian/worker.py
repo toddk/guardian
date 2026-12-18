@@ -6,6 +6,7 @@ import time
 
 from sqlalchemy import Engine
 
+from guardian.agent.worker import consume
 from guardian.collectors import Collector, Probe
 from guardian.collectors.fixture import Fixtures
 from guardian.collectors.live import LiveCollector
@@ -50,6 +51,13 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector) -> 
         due[job] = time.monotonic() + delay * random.uniform(0.95, 1.05)
 
 
+async def serve(settings: Settings, engine: Engine, collector: Collector) -> None:
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(schedule(settings, engine, collector))
+        if settings.agent_provider != "disabled":
+            tasks.create_task(consume(engine, settings))
+
+
 def main() -> None:
     settings = load()
     engine = database(settings.database)
@@ -62,7 +70,7 @@ def main() -> None:
             LiveCollector(settings.live, settings.timeout_seconds) if settings.live
             else Fixtures(outage=settings.fixture_outage)
         )
-        asyncio.run(schedule(settings, engine, collector))
+        asyncio.run(serve(settings, engine, collector))
 
 
 if __name__ == "__main__":

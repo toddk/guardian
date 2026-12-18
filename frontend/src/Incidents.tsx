@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Investigations } from "./Investigations.tsx";
 import { read, stamp, type Overview } from "./data.ts";
 
 type Incident = {
@@ -74,6 +75,7 @@ function IncidentDetails({ incident }: { incident: Detail }) {
       <p>{incident.recommended_action}</p>
       <Evidence title="Supporting evidence" samples={incident.evidence} />
       <Evidence title="Recovery checks" samples={incident.recovery} />
+      <Investigations key={incident.id} incident={incident} />
     </div>
   );
 }

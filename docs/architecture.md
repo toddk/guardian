@@ -35,7 +35,7 @@ The ARP table can be stale and omits many devices. Trust starts unknown.
 
 FastAPI serves the compiled React dashboard from the same origin. The default Compose
 worker has networking disabled. Native Linux supplies the interface address,
-ping binary and ARP table for live mode. No agent, packet capture or cloud model is involved.
+ping binary and ARP table for live mode. Monitoring runs independently of the optional investigator.
 
 ## Incident processing
 
@@ -46,6 +46,17 @@ observations and heartbeat. An event records the opening evidence. Each
 incident links to one event and has a unique active key while open.
 The second healthy round records recovery evidence on the incident.
 The API only reads those records. See [rules and retention](incidents.md).
+
+## Investigations
+
+Migration 003 adds a persistent job queue with a single running lease.
+Automatic work is enqueued in the same transaction that opens an incident.
+A separate asyncio task in the existing worker consumes one job at a time.
+The API can enqueue an authenticated manual request. No database transaction
+spans a model call or diagnostic. Each attempt persists a minimized context,
+token usage, tool decisions and validated outcome. Completed audit history
+expires with its incident. Pending jobs defer incident deletion. See
+[investigations](investigations.md) for privacy, limits and configuration.
 
 ## Delivery
 

@@ -22,6 +22,7 @@ async def ping(scope: Live, timeout: float) -> None:
         proc = await asyncio.create_subprocess_exec(
             "ping", "-n", "-I", scope.interface, "-c", "1", "-W", str(timeout), str(scope.gateway),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            env={"PATH": "/usr/bin:/bin"},
         )
     except FileNotFoundError:
         raise Failure("ping_missing") from None

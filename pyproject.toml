@@ -13,6 +13,9 @@ dependencies = [
     "uvicorn==0.52.4",
 ]
 
+[project.optional-dependencies]
+cloud = ["openai-agents==0.27.0"]
+
 [dependency-groups]
 dev = [
     "pytest==9.1.1",

@@ -1,0 +1,8 @@
+# Explicit opt-in. Both files must exist and be readable only by root.
+services:
+  api:
+    env_file:
+      - /etc/guardian/api.env
+  worker:
+    env_file:
+      - /etc/guardian/worker.env

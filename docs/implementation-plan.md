@@ -53,9 +53,12 @@ See [delivery and recovery](updates.md). Configuration in source does not activa
 
 ## 3. Bounded investigation
 
-- [ ] Build a durable queue, leases, policy dispatcher, fake provider and opt-in model.
-- [ ] Validate evidence, enforce budgets and test unavailable providers and restart recovery.
-- [ ] Expose authenticated investigation controls and audit history.
+- [x] Build a durable queue, leases, policy dispatcher, fake provider and opt-in model.
+- [x] Validate evidence, enforce budgets and test unavailable providers and restart recovery.
+- [x] Expose authenticated investigation controls and audit history.
+
+[Investigation setup and limits](investigations.md). Real SDK, live model and
+Pi deployment checks still need a connected environment and explicit opt-in.
 
 ## 4. Operational hardening
 

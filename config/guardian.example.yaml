@@ -16,3 +16,10 @@ fixture_outage: false
 #   resolver: 9.9.9.9
 #   allowed_hosts: [www.cloudflare.com, www.google.com]
 #   discovery: false
+# See docs/investigations.md before enabling. Use fake for an offline demo.
+agent_provider: disabled
+agent_auto: true
+agent_active_probes: false
+agent_max_calls: 8
+agent_seconds: 60
+agent_token_limit: 32000

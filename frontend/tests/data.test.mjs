@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baseline, series, summary } from "../src/data.ts";
+import { baseline, series, summary, investigationPending } from "../src/data.ts";
 
 const a = {
   target: "host",
@@ -44,4 +44,11 @@ test("baseline explains missing evidence and handles zero latency", () => {
     /Insufficient evidence.*2 of 20/);
   assert.match(baseline({baseline_samples: 20, median_ms: 0, p95_ms: 5}),
     /Median 0 ms.*95th percentile 5 ms/);
+});
+
+test("pending investigations cannot be resubmitted during backoff", () => {
+  for (const status of ["queued", "running", "deferred"])
+    assert.equal(investigationPending(status), true);
+  for (const status of ["failed", "completed", "cancelled"])
+    assert.equal(investigationPending(status), false);
 });

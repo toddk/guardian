@@ -5,7 +5,7 @@ activity. Select a row to see timestamps, the original measurements,
 a suggested check and, for recovered incidents, the recovery evidence.
 The filter separates **Open**, **Recovered** and **New devices**.
 Confidence is a qualitative assessment of the evidence. Guardian makes
-no router changes and does not contact a model.
+no router changes. Only [opt-in investigations](investigations.md) can contact a model.
 
 ## How to interpret the rules
 

@@ -35,6 +35,13 @@ the offline outage demo](docs/incidents.md) for thresholds and examples.
 **Upgrading an existing Pi?** [Back up before migration 002](docs/pi-setup.md#upgrading-an-existing-pi-to-incident-history).
 The first worker start applies retention to existing data.
 
+## Optional investigations
+
+[Try the local investigator or configure OpenAI](docs/investigations.md).
+Investigations are disabled by default. The dashboard shows evidence,
+recommendations and tool history for each attempt. On an existing Pi,
+back up and apply migration 003 before enabling the worker.
+
 ## Automated updates
 
 [Set up GitHub and Pi delivery](docs/updates.md) for Dependabot, ARM64 releases,
@@ -91,7 +98,7 @@ The tests use temporary databases and mock network boundaries. Runtime pins
 and uv constraints are in `pyproject.toml`. The first connected `uv sync` generates
 `uv.lock`. See [validation notes](docs/implementation-plan.md) for outstanding checks.
 
-## Read-only API
+## Local API
 
 | Path | Result |
 | --- | --- |
@@ -104,6 +111,9 @@ and uv constraints are in `pyproject.toml`. The first connected `uv sync` genera
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |
 | `/api/v1/incidents` | Open first, optional `state` of `open`, `recovered` or `observed` |
 | `/api/v1/incidents/{id}` | Incident, supporting evidence and recovery samples |
+| `/api/v1/incidents/{id}/investigations` | Job history and attempt IDs |
+| `/api/v1/agent-runs/{id}` | Structured outcome, sanitized input and tool audit |
+| `POST /api/v1/incidents/{id}/investigate` | Authenticated manual request with UUID idempotency key |
 
 Lists accept `limit` (1–200) and `offset`. Timestamps use UTC. The UI displays
 local time. A device can remain in inventory after it stops appearing.

@@ -12,3 +12,5 @@ dist/
 .DS_Store
 deploy/update.env
 deploy/*.token
+api.env
+worker.env

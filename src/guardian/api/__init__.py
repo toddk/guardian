@@ -17,6 +17,7 @@ from guardian.config import Settings, load
 from guardian.engine import MIN_SAMPLES
 from guardian.storage import database
 from guardian.api.incidents import register_history
+from guardian.api.investigations import register_investigations
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app = FastAPI(title="Guardian", docs_url=None, redoc_url=None,
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     register_history(app, store)
+    register_investigations(app, store, config)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.exception_handler(StarletteError)
@@ -143,9 +145,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "002":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "003":
                 raise HTTPException(503, "migration_required")
-            for table in ("devices", "device_observations", "probe_results", "incidents", "baselines"):
+            for table in ("devices", "device_observations", "probe_results", "incidents", "baselines",
+                          "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         jobs = freshness()
         if any(job.stale or job.status == "error" for job in jobs):

@@ -236,6 +236,9 @@ guardian_managed() (
   image=$(printf '%s' "$state" | jq -er 'select(.pending == null) | .current.image')
   mode=$(printf '%s' "$state" | jq -er .mode)
   if [ "$mode" = live ]; then
+    if sudo grep -qx GUARDIAN_AGENT_ENV=1 /etc/guardian/update.env; then
+      set -- -f agent.yaml "$@"
+    fi
     set -- -f compose.yaml -f live.yaml "$@"
   else
     set -- -f compose.yaml "$@"

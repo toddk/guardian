@@ -86,3 +86,7 @@ export function baseline(probe: LatestProbe) {
   }
   return `Median ${probe.median_ms} ms · 95th percentile ${probe.p95_ms} ms · ${probe.baseline_samples} checks`;
 }
+
+export function investigationPending(status: string) {
+  return ["queued", "running", "deferred"].includes(status);
+}
