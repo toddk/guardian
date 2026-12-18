@@ -1,0 +1,52 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	servers {
+		protocols h1 h2
+	}
+	# Proxy errors can include unredacted custom request headers.
+	log {
+		exclude http.log.error
+	}
+}
+
+https://@ADDRESS@:8443 {
+	bind @ADDRESS@
+	tls internal
+
+	@outside not remote_ip @SUBNET@
+	@unsupported not method GET HEAD POST
+	@invalidOrigin {
+		method POST
+		not header Origin https://@ADDRESS@:8443
+	}
+	@invalidAction {
+		method POST
+		not path_regexp ^/api/v1/incidents/[0-9]+/investigate$
+	}
+	route {
+		respond @outside 403
+		respond @unsupported 405
+		respond @invalidOrigin 403
+		respond @invalidAction 403
+		basic_auth {
+			guardian @HASH@
+		}
+		header {
+			Cache-Control "no-store"
+			X-Frame-Options "DENY"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+		}
+		# Browser login ends here. Only the separately supplied management
+		# credential goes upstream. Normalize the verified origin for FastAPI.
+		request_header Authorization "{http.request.header.X-Guardian-Authorization}"
+		reverse_proxy 127.0.0.1:8000 {
+			header_up -X-Guardian-Authorization
+			header_up Host 127.0.0.1:8000
+			header_up Origin http://127.0.0.1:8000
+			header_up X-Forwarded-Proto http
+		}
+	}
+}

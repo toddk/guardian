@@ -37,6 +37,12 @@ FastAPI serves the compiled React dashboard from the same origin. The default Co
 worker has networking disabled. Native Linux supplies the interface address,
 ping binary and ARP table for live mode. Monitoring runs independently of the optional investigator.
 
+The [optional Pi HTTPS proxy](lan-access.md) runs as an independent Compose
+project on Linux host networking. It binds one private IPv4 address, checks
+the direct peer's subnet and authenticates browser requests. It forwards to
+the loopback API shared by both deployment paths. The proxy has no database,
+Docker socket or agent credential mount.
+
 ## Incident processing
 
 Migration 002 adds events, incidents, pending rule evidence, latency baselines

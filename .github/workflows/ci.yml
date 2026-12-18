@@ -43,6 +43,11 @@ jobs:
           export GUARDIAN_IMAGE=guardian:ci
           docker compose -f deploy/compose.yaml config --quiet
           docker compose -f deploy/compose.yaml -f deploy/live.yaml config --quiet
+      - name: Test LAN proxy with synthetic traffic on Linux loopback
+        run: |
+          docker compose -f deploy/lan/compose.yaml config --quiet
+          docker compose -f deploy/lan/compose.yaml build
+          PYTHONPATH=. python3 scripts/smoke-lan.py
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build the release candidate once

@@ -25,12 +25,18 @@ dependencies, host routing and operating system.
   data directory access. SQLite is unencrypted. Evidence snapshots can
   include IPs, MACs and labels after individual raw observations expire.
   [Retention](incidents.md#history-and-retention) excludes backups.
-- **Browser and local access.** Keep loopback publishing, host checks,
-  same-origin access and bearer authentication for investigation requests. UI text uses React escaping. Local
-  users and processes with host access may read data. Host validation alone
-  provides no authentication. Use SSH for remote access. LAN access must
-  wait for authenticated TLS, authorization, mutation auditing and CSRF
-  protection. Never publish the dashboard to the internet.
+- **Browser and local access.** The API stays on loopback with host checks.
+  Local users and processes may read data. UI text uses React escaping.
+  Use SSH or the [optional HTTPS proxy](lan-access.md). The proxy restricts
+  direct peer addresses to one private subnet and requires a shared dashboard
+  password. Trust the Pi's private CA only for the intended host. Protect
+  its keys and never publish the dashboard to the internet. A forwarding
+  service on the LAN could conceal a client's real source.
+- **Manual actions.** The HTTPS proxy accepts POST only for investigations
+  from the exact configured Origin. It replaces browser login credentials
+  with the separately supplied management bearer token before forwarding
+  to loopback. The API checks the token and records manual jobs. The shared
+  login cannot identify individual users. Keep request header logging off.
 - **Resource and availability risk.** Bounded concurrency, timeouts, retries,
   query limits and a single scheduler limit load. Watch disk usage as the database and
   backups grow. Household traffic never depends on Guardian.

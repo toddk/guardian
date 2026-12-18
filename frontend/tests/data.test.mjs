@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baseline, series, summary, investigationPending } from "../src/data.ts";
+import { baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
 
 const a = {
   target: "host",
@@ -51,4 +51,13 @@ test("pending investigations cannot be resubmitted during backoff", () => {
     assert.equal(investigationPending(status), true);
   for (const status of ["failed", "completed", "cancelled"])
     assert.equal(investigationPending(status), false);
+});
+
+test("manual requests leave the browser's HTTPS login header available", () => {
+  assert.deepEqual(investigationHeaders("https:", "test", "uuid"), {
+    "X-Guardian-Authorization": "Bearer test", "Idempotency-Key": "uuid",
+  });
+  assert.deepEqual(investigationHeaders("http:", "test", "uuid"), {
+    Authorization: "Bearer test", "Idempotency-Key": "uuid",
+  });
 });

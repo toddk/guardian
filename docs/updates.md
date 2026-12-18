@@ -186,7 +186,8 @@ curl -fsS http://127.0.0.1:8000/readyz
 ```
 
 Look for a successful deployment in the journal and confirm the dashboard
-shows the expected mode using [the SSH tunnel](pi-setup.md#4-try-the-dashboard-with-simulated-data).
+shows the expected mode using [LAN HTTPS](lan-access.md) or
+[the SSH tunnel](pi-setup.md#4-try-the-dashboard-with-simulated-data).
 The updater is a one-shot task. `inactive (dead)` after a successful run
 is normal. The API and worker continue in Docker. Only after the first
 successful check, enable polling.
