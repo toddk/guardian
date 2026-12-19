@@ -69,9 +69,14 @@ Pi deployment checks still need a connected environment and explicit opt-in.
 
 [Pi migration and setup](device-inventory.md)
 
-## 3.6. Device troubleshooting (proposed)
+## 3.6. Device troubleshooting
 
-- [ ] Correlate a selected device's checks with gateway, DNS and incident history.
+- [x] Compare a selected device check with gateway, DNS, HTTPS and incident history.
+- [x] Show peer replies, IP changes, uncertainty and suggested checks locally.
+- [x] Offer an authenticated review of saved evidence with the configured investigator.
+- [ ] Verify a monitored device and the updated HTTPS proxy on the Pi.
+
+[Device troubleshooting walkthrough](device-troubleshooting.md)
 
 ## 4. Operational hardening
 

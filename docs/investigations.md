@@ -139,6 +139,16 @@ no Guardian database, credentials from a file or local network data.
 GUARDIAN_REAL_SMOKE=1 PYTHONPATH=src uv run --extra cloud python scripts/smoke-openai.py
 ```
 
+## Device reviews
+
+[Investigate device](device-troubleshooting.md) offers a separate manual
+review of a selected check. Each device permits one pending review and
+one new request per minute. A review includes relative timing, a numeric
+device identifier, anonymous peer results and incident categories. The
+dispatcher only permits recording findings for these snapshots. Automatic
+device alerts also receive related evidence when the opening check is still
+available and follow the usual incident tool policy.
+
 ## Privacy and limits
 
 - Guardian sends the incident number, category, state, synthetic target

@@ -32,7 +32,7 @@ class Rule:
 
 
 def record(db: Connection, rule: Rule, now: float, evidence: list[Evidence],
-           observed: bool = False) -> None:
+           observed: bool = False) -> int:
     params = {
         "kind": rule.kind, "severity": "info" if observed else "warning", "now": now,
         "key": rule.key, "evidence": json.dumps(evidence), "summary": rule.summary,
@@ -43,11 +43,12 @@ def record(db: Connection, rule: Rule, now: float, evidence: list[Evidence],
         INSERT INTO network_events(type,severity,timestamp,dedupe_key,evidence_refs)
         VALUES (:kind,:severity,:now,:key,:evidence) RETURNING id
     """), params).scalar_one()
-    db.execute(text("""
+    return db.execute(text("""
         INSERT INTO incidents(event_id,dedupe_key,state,opened_at,updated_at,summary,
                               confidence,recommended_action)
         VALUES (:event,:key,:state,:now,:now,:summary,:confidence,:action)
-    """), {**params, "event": event_id})
+        RETURNING id
+    """), {**params, "event": event_id}).scalar_one()
 
 
 def evaluate(db: Connection, job: str, rule: Rule, now: float, failed: bool | None,

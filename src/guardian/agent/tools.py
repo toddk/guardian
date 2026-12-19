@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 import time
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Engine, text
@@ -12,6 +13,7 @@ from guardian.agent.schema import Decision, Denied, Findings
 from guardian.collectors import linux
 from guardian.collectors.live import LiveCollector, resolve
 from guardian.config import Settings
+from guardian.diagnostics import EvidenceUnavailable, diagnose
 
 Record = dict[str, Any]
 TOOLS = ("get_device_inventory", "get_device_history", "get_recent_events",
@@ -22,7 +24,7 @@ ERRORS = {"timeout", "nxdomain", "servfail", "refused", "tls", "dns_failed", "bl
           "network_error", "resolver_error", "ping_unavailable", "ping_start_failed",
           "ping_missing", "ping_exec_denied"}
 KINDS = {"gateway", "external", "dns", "https", "new_device", "device_reachability",
-         "latency", "stale_collector"}
+         "latency", "stale_collector", "device_review", "peer", "address_change"}
 
 
 def safe_error(value: str | None) -> str | None:
@@ -53,9 +55,27 @@ class Dispatcher:
             self.state = row.state
             self.kind = row.type if row.type in KINDS else "other"
             self.evidence = []
-            for phase, data in (("opening", row.opening), ("recovery", row.recovery)):
-                for i, raw in enumerate(json.loads(data), 1):
+            opening = json.loads(row.opening)
+            if self.kind == "device_reachability" and opening:
+                # Correlate the last opening check even when the job runs much later.
+                anchor = opening[-1]
+                try:
+                    comparison = diagnose(db, config, anchor["device_id"], anchor["timestamp"],
+                                          anchor["record_id"])
+                except EvidenceUnavailable:  # Raw measurements may have expired.
+                    pass
+                else:
+                    opening.extend(s.model_dump(mode="json", exclude_none=True)
+                                   for s in comparison.evidence if s.source != "device_check")
+            if self.kind == "device_review":
+                self.targets = {}
+                selected = datetime.fromisoformat(opening[0]["timestamp"])
+            for phase, data in (("opening", opening), ("recovery", json.loads(row.recovery))):
+                for i, raw in enumerate(data, 1):
                     sample = self.sample(raw)
+                    if self.kind == "device_review" and sample.get("status") != "missing":
+                        elapsed = selected - datetime.fromisoformat(raw["timestamp"])
+                        sample["seconds_before"] = round(elapsed.total_seconds())
                     sample["id"] = f"{phase}-{i}"
                     self.refs.add(sample["id"])
                     self.evidence.append(sample)
@@ -68,7 +88,13 @@ class Dispatcher:
         alias = self.aliases.setdefault(target, f"other-{len(self.aliases)}")
         protocol = raw.get("probe_type")
         item: Record = {"target": alias, "kind": protocol if protocol in KINDS else "observation"}
-        if raw.get("status") in {"ok", "error", "skipped", "observed", "stale", "completed"}:
+        if raw.get("source") == "address_change":
+            item["kind"] = "address_change"
+        if raw.get("source") == "incident" and raw.get("related_type") in KINDS:
+            item["kind"] = "incident"
+            item["incident_type"] = raw["related_type"]
+        if raw.get("status") in {"ok", "error", "skipped", "observed", "stale", "completed",
+                                  "unknown", "missing", "open", "recovered"}:
             item["status"] = raw["status"]
         if raw.get("error_code"):
             item["error"] = safe_error(raw["error_code"])
@@ -90,6 +116,8 @@ class Dispatcher:
         tool = decision.tool
         if tool not in TOOLS:
             raise Denied("unknown_tool")
+        if self.kind == "device_review" and tool != "record_findings":
+            raise Denied("snapshot_only")
         if (tool == "record_findings") != (decision.findings is not None):
             raise Denied("invalid_arguments")
         if tool in ACTIVE:

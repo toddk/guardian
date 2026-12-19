@@ -365,3 +365,19 @@ footer span {
 .inventory summary { margin: 16px 0; cursor: pointer; }
 .inventory .error { color: #914009; }
 .inventory .error:empty { display: none; }
+.diagnostics { margin: 16px 0; }
+.diagnostics label { font-size: 13px; }
+.diagnostics select { display: inline-block; margin: 0; }
+.comparison {
+  margin-top: 12px;
+  padding: 16px;
+  background: white;
+  border: 1px solid #dce6e8;
+  border-radius: 12px;
+}
+.comparison h3 { font-size: 17px; }
+.comparison li { margin-bottom: 4px; }
+.comparison h4 { margin-bottom: 6px; }
+.comparison ol { padding-left: 20px; margin-top: 6px; font-size: 14px; }
+.comparison small { margin: 4px 0; }
+.comparison summary { font-weight: 600; font-size: 14px; color: #096052; }

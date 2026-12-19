@@ -147,6 +147,9 @@ A working network connection to the bike cannot establish whether its app
 can reach a particular service. If it never replies, Guardian will show the
 results without generating a recurring outage alert.
 
+Choose **Investigate device** to [compare the same round with other devices
+and network checks](device-troubleshooting.md).
+
 ## Collection limits and privacy
 
 Guardian sends one ICMP echo per distinct approved address each round.

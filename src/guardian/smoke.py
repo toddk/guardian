@@ -48,6 +48,9 @@ async def offline(directory: Path) -> None:
         detail = (await api.get("/api/v1/devices/1")).json()
         if detail["monitored"] or detail["observations"][0]["hostname"] != "studio-laptop.local":
             raise RuntimeError("fixture device history failed")
+        report = (await api.get("/api/v1/devices/1/diagnostics")).json()
+        if report.get("check_id") is not None or not report["evidence"]:
+            raise RuntimeError("fixture diagnostics failed")
         # Exercise the threshold, deduplication and recovery without network access.
         outage = Fixtures(outage=True)
         for expected in [0, 0, 1, 1, 1, 0]:

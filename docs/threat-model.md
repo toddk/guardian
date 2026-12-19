@@ -35,6 +35,10 @@ dependencies, host routing and operating system.
   password. Trust the Pi's private CA only for the intended host. Protect
   its keys and never publish the dashboard to the internet. A forwarding
   service on the LAN could conceal a client's real source.
+- **Device reports.** Reading a comparison uses local data. A manual review
+  saves evidence under incident retention, including local addresses.
+  The investigator receives minimized records and can only submit findings
+  for that snapshot. Peer replies and timing can still reveal patterns.
 - **Manual actions.** The HTTPS proxy permits investigation POST and device
   PATCH requests only on specific paths from the configured Origin. It replaces browser login credentials
   with the separately supplied management bearer token before forwarding

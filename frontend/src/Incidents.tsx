@@ -1,3 +1,4 @@
+import { Evidence, type Sample } from "./Evidence.tsx";
 import { useEffect, useState } from "react";
 import { Investigations } from "./Investigations.tsx";
 import { read, stamp, type Overview } from "./data.ts";
@@ -12,59 +13,9 @@ type Incident = {
   recommended_action: string;
 };
 
-type Sample = {
-  timestamp: string;
-  source: string;
-  target: string;
-  status: string;
-  probe_type?: string;
-  error_code?: string;
-  latency_ms?: number;
-  vantage?: string;
-  resolver?: string;
-  mac?: string;
-  record_id?: number;
-  median_ms?: number;
-  p95_ms?: number;
-  threshold_ms?: number;
-  last_completed?: string;
-};
-
 type Detail = Incident & { evidence: Sample[]; recovery: Sample[] };
 
 const size = 5;
-
-function Evidence({ title, samples }: { title: string; samples: Sample[] }) {
-  if (!samples.length) return null;
-  return (
-    <>
-      <h3>{title}</h3>
-      <ul className="evidence">
-        {samples.map((s, index) => (
-          <li key={index}>
-            <time dateTime={s.timestamp}>{stamp(s.timestamp)}</time>
-            <span>
-              {(s.probe_type || s.source).toUpperCase()} · {s.target}
-              {s.vantage && " via " + s.vantage}
-              {s.resolver && " · DNS " + s.resolver}
-              {s.mac && " · " + s.mac}
-              {s.record_id && <small>Record #{s.record_id}</small>}
-              {s.last_completed && <small>Last completed {stamp(s.last_completed)}</small>}
-              {s.threshold_ms != null && (
-                <small>
-                  Median {s.median_ms} ms · P95 {s.p95_ms} ms · threshold {s.threshold_ms} ms
-                </small>
-              )}
-            </span>
-            <strong className={s.status}>
-              {s.error_code ?? (s.latency_ms == null ? s.status : s.latency_ms + " ms")}
-            </strong>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
 
 function IncidentDetails({ incident }: { incident: Detail }) {
   return (

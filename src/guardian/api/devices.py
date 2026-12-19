@@ -46,6 +46,7 @@ class Observation(BaseModel):
 
 
 class Reading(BaseModel):
+    id: int
     checked_at: datetime
     status: str
     ip: str

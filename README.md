@@ -36,6 +36,10 @@ enabling the new settings. Migration 004 adds hostname hints, authenticated
 device labels, address history and optional monitoring. Active discovery
 is off by default. LAN edits require an updated Guardian proxy.
 
+Select a monitored device and choose **Investigate device** to
+[compare its replies with network checks and incidents](docs/device-troubleshooting.md).
+The local report works without a model or extra probes.
+
 ## Incident history
 
 Select a dashboard incident to inspect its opening measurements and recovery
@@ -117,6 +121,9 @@ and uv constraints are in `pyproject.toml`. The first connected `uv sync` genera
 | `/api/v1/overview` | Mode, known device count, latest batches and collector freshness |
 | `/api/v1/devices` | Known devices and most recent addresses |
 | `/api/v1/devices/{id}` | Device, observations, checks and edit history |
+| `/api/v1/devices/{id}/diagnostics` | Local comparison for the latest check or a retained `check_id` |
+| `/api/v1/devices/{id}/investigations` | Manual reviews for this device and their comparison times |
+| `POST /api/v1/devices/{id}/investigate?check_id=N` | Review saved evidence with management token and UUID idempotency key |
 | `PATCH /api/v1/devices/{id}` | Management token required to change display name, trust or monitoring |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |

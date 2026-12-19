@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availability, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
+import { availability, evidenceStatus, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
 
 const a = {
   target: "host",
@@ -77,4 +77,12 @@ test("availability keeps the device observation separate from the last confirmed
 test("device edits keep the LAN login separate from the admin token", () => {
   assert.deepEqual(managementHeaders("https:", "test"), {"X-Guardian-Authorization": "Bearer test"});
   assert.deepEqual(managementHeaders("http:", "test"), {Authorization: "Bearer test"});
+});
+
+test("comparison distinguishes missing samples, skipped requests and timeouts", () => {
+  assert.equal(evidenceStatus({status: "missing"}), "Unknown");
+  assert.equal(evidenceStatus({status: "skipped", error_code: "dns_failed"}), "Skipped · DNS failed");
+  assert.equal(evidenceStatus({status: "unknown", error_code: "address_uncertain"}), "Inconclusive · address uncertain");
+  assert.equal(evidenceStatus({status: "error", error_code: "timeout"}), "timeout");
+  assert.equal(evidenceStatus({status: "ok", latency_ms: 0}), "0 ms");
 });
