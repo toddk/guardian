@@ -50,6 +50,19 @@ def test_automation_permissions():
     assert "GUARDIAN_DEPENDABOT_MERGE" in merge["if"]
 
 
+def test_trivy_gates_the_same_archive_that_is_published():
+    ci = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    steps = ci["jobs"]["observer"]["steps"]
+    scan = next(s for s in steps if s.get("uses", "").startswith("aquasecurity/trivy-action@"))
+    upload = next(s for s in steps if s.get("with", {}).get("name") == "arm64")
+    assert steps.index(scan) < steps.index(upload)
+    assert scan["with"]["input"] == upload["with"]["path"] == "/tmp/guardian.tar"
+    assert scan["with"]["scanners"] == "vuln"
+    assert set(scan["with"]["severity"].split(",")) == {"HIGH", "CRITICAL"}
+    assert scan["with"]["exit-code"] == "1" and not scan.get("continue-on-error")
+    assert not scan.get("if")
+
+
 def test_candidate_pinned_and_verified(tmp_path, monkeypatch):
     deploy = update.Deployment(tmp_path, "owner/guardian", "fixture")
     digest = "sha256:" + "a" * 64

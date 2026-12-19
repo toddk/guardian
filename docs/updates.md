@@ -84,13 +84,30 @@ Codex does not need standing administrator access.
   ARM64 under emulation and runs the offline image smoke test. Trivy blocks
   fixable HIGH and CRITICAL findings. The daily audit checks the published
   stable image, including unfixed HIGH and CRITICAL findings. Review failed
-  audits even when no upstream fix exists. A manual main run rebuilds base
-  layers when an OS fix ships without a tag change.
+  audits even when no upstream fix exists. Each release build pulls the
+  base images and refreshes Debian packages in the runtime stage. Locked
+  dependencies come from a separate build stage. The runtime has no uv,
+  pip or ensurepip. Use a new main run to pick up OS fixes between commits.
 - Only protected main can publish. A separate job uploads the tested image
   archive to `ghcr.io/toddk/guardian:sha-<commit>`, signs its digest and promotes
   it to `stable` after rechecking main. Tags can move. Each appliance deploys
   the verified digest. Treat workflow, installer and branch policy changes as
   privileged operations.
+
+### When Trivy blocks a release
+
+Open the **Guardian** run summary in GitHub Actions. Each finding lists
+the severity, CVE, package, installed version, fixed version and path or
+target. Download the **guardian-trivy** JSON artifact within seven days
+for the full report. If the scanner produced no report, inspect the
+**Scan the ARM64 release candidate** logs for download or scanner errors.
+
+For a Debian finding, check whether the fix has reached the Bookworm
+security repository for ARM64. For a Python finding, check the package
+path before changing `pyproject.toml`. A bundled copy in another tool can
+have its own version. The release stays blocked until a new candidate
+passes. The daily audit continues to scan the existing `stable` image
+until the replacement is published.
 
 ## 3. Install on a Pi
 
