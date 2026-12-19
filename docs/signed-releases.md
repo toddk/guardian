@@ -140,8 +140,9 @@ and worker. Never paste entire environment files into a ticket or commit them.
 
 ## 3. Move the live history once
 
-Start **guardian-adopt** first. Starting the normal updater on an empty
-host is the separate new-install path. Leave the timer off during the move.
+Start **guardian-adopt** first. Leave the original API and worker running
+and the timer off. If you already started `guardian-update.service` and
+saw a port conflict, follow [Port 8000 already allocated](#port-8000-already-allocated).
 
 ```sh
 sudo systemctl start guardian-adopt.service
@@ -180,6 +181,54 @@ stopped. Subsequent deployments take a fresh backup before migrating.
 The host updater and HTTPS proxy still require separate reviewed upgrades.
 
 ## If the move fails
+
+### Port 8000 already allocated
+
+Both stacks use `127.0.0.1:8000`. Only the adoption service knows how to
+stop the original pair, copy their history and start the managed pair.
+Keep the HTTPS proxy and port settings unchanged. On the Pi, run
+
+```sh
+sudo systemctl disable --now guardian-update.timer
+sudo systemctl is-active guardian-update.service guardian-adopt.service
+sudo docker ps --format 'table {{.Names}}\t{{.Ports}}'
+sudo ls -la /var/lib/guardian/data
+sudo jq '{mode, current, highest, failed, pending:has("pending")}' /var/lib/guardian/state.json
+```
+
+Wait for both services to be `inactive` or `failed`. Confirm the original
+API owns port 8000, its worker is running and no `guardian-managed`
+containers are running. Stop here if another process owns the port, a
+managed database exists, or the state shows a current or pending release.
+
+- **No state file and empty data directory** — The updater caught the
+  conflict before recording a release. Resume at [Configure the move](#configure-the-move).
+- **First install stopped** — Expect `mode` to be `live`, `current` to be
+  null, `pending` false and `failed` to contain the rejected image.
+  The data directory must be empty or contain only a zero-byte `live.lock`.
+  Keep the state file intact. If the failed image is still stable, request
+  a **new** run on your development machine and wait for **publish** to
+  succeed with a run number above `highest`. Retrying the old job reuses
+  its run number.
+
+```sh
+gh workflow run ci.yml --repo toddk/guardian --ref main
+```
+
+Resume at [Prepare the Pi](#2-prepare-the-pi), including the backup and
+host installer. The updated adoption service sets aside a leftover empty
+worker lock after checking that it is unused. If your installed version
+still reports `managed data directory must be empty` and you confirmed
+the **only** entry is that empty regular file, move it aside on the Pi.
+
+```sh
+sudo flock -n /var/lib/guardian/data/live.lock \
+  mv -n /var/lib/guardian/data/live.lock /var/lib/guardian/failed-install.lock
+sudo ls -la /var/lib/guardian/data
+```
+
+If the move failed or anything remains, stop and investigate. Otherwise
+continue with [Move the live history once](#3-move-the-live-history-once).
 
 ### Service not found
 

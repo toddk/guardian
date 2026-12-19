@@ -86,6 +86,7 @@ def test_candidate_pinned_and_verified(tmp_path, monkeypatch):
 
 
 def test_bad_signature_never_runs_candidate(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "check_first_install", Mock())
     runner = Mock(side_effect=["sha256:" + "1"*64, subprocess.CalledProcessError(1, "cosign")])
     monkeypatch.setattr(update, "command", runner)
     with pytest.raises(subprocess.CalledProcessError):
