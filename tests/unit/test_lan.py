@@ -1,6 +1,7 @@
+import errno
 import json
 import os
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 import yaml
@@ -62,19 +63,52 @@ def test_password_only_on_stdin(monkeypatch):
     assert runner.call_args.kwargs["input"] == password
 
 
+@pytest.mark.parametrize("port", ["0", "443", "65536", "8443/path"])
+def test_invalid_port_before_host_checks(monkeypatch, port):
+    monkeypatch.setattr(setup.sys, "argv", ["setup.py", "192.168.1.73/24", "--port", port])
+    with pytest.raises(SystemExit) as error:
+        setup.main()
+    assert error.value.code == 2
+
+
+def test_port_conflict_before_build_and_allow_reinstall(monkeypatch, tmp_path):
+    monkeypatch.setattr(setup, "CONFIG", tmp_path)
+    monkeypatch.setattr(setup.sys, "argv", ["setup.py", "192.168.1.73/24"])
+    monkeypatch.setattr(setup, "check_host", Mock())
+    sock = MagicMock()
+    monkeypatch.setattr(setup.socket, "socket", sock)
+    bind = sock.return_value.__enter__.return_value.bind
+    bind.side_effect = OSError(errno.EADDRINUSE, "Address already in use")
+    build = Mock()
+    monkeypatch.setattr(setup.subprocess, "run", build)
+    with pytest.raises(SystemExit, match="192.168.1.73:8443 is already in use.*--port"):
+        setup.main()
+    build.assert_not_called()
+    bind.assert_called_once_with(("192.168.1.73", 8443))
+    (tmp_path / "Caddyfile").write_text("https://192.168.1.73:8443 {\n")
+    ip = setup.lan_address("192.168.1.73/24").ip
+    monkeypatch.setattr(setup.subprocess, "check_output", Mock(side_effect=[b"", b"container"]))
+    with pytest.raises(SystemExit, match="already in use"):
+        setup.check_port(ip, 8443)
+    setup.check_port(ip, 8443)
+
+
 @pytest.mark.parametrize("status", [b"401", b"200"])
 def test_only_publish_certificate_after_challenge(tmp_path, monkeypatch, status):
     config = tmp_path / "etc" / "lan"
     monkeypatch.setattr(setup, "CONFIG", config)
     monkeypatch.setattr(setup, "DATA", tmp_path / "private" / "data")
-    monkeypatch.setattr(setup.sys, "argv", ["setup.py", "192.168.1.73/24"])
+    monkeypatch.setattr(setup.sys, "argv", ["setup.py", "192.168.1.73/24", "--port", "9443"])
     monkeypatch.setattr(setup, "check_host", Mock())
+    monkeypatch.setattr(setup, "check_port", Mock())
     monkeypatch.setattr(setup, "password_hash", lambda: "$2a$12$" + "a" * 53)
     monkeypatch.setattr(setup.time, "sleep", Mock())
     monkeypatch.setattr(os, "chown", Mock())
     monkeypatch.setattr(os, "umask", Mock())
 
     def command(args, **kwargs):
+        if args[0] == "curl":
+            assert args[-1] == "https://192.168.1.73:9443/"
         output = b"public certificate" if "exec" in args else status
         return setup.subprocess.CompletedProcess(args, 0, output)
 
@@ -85,8 +119,12 @@ def test_only_publish_certificate_after_challenge(tmp_path, monkeypatch, status)
         setup.main()
         assert public.read_bytes() == b"public certificate"
         assert (config / "Caddyfile").stat().st_mode & 0o777 == 0o640
+        rendered = (config / "Caddyfile").read_text()
+        assert "https://192.168.1.73:9443 {" in rendered
+        assert "not header Origin https://192.168.1.73:9443" in rendered
+        assert "8443" not in rendered
     else:
-        with pytest.raises(SystemExit, match="Proxy stopped"):
+        with pytest.raises(SystemExit, match="Proxy stopped.*Expected HTTP 401.*200"):
             setup.main()
         assert not public.exists()
-        assert runner.call_args.args[0] == [*setup.COMPOSE, "stop"]
+        runner.assert_any_call([*setup.COMPOSE, "stop"], check=True)

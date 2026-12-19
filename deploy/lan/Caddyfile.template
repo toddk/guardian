@@ -11,7 +11,7 @@
 	}
 }
 
-https://@ADDRESS@:8443 {
+@ORIGIN@ {
 	bind @ADDRESS@
 	tls internal
 
@@ -19,7 +19,7 @@ https://@ADDRESS@:8443 {
 	@unsupported not method GET HEAD POST
 	@invalidOrigin {
 		method POST
-		not header Origin https://@ADDRESS@:8443
+		not header Origin @ORIGIN@
 	}
 	@invalidAction {
 		method POST
