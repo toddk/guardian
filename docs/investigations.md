@@ -136,7 +136,7 @@ only if you authorize one billable synthetic request. This script reads
 no Guardian database, credentials from a file or local network data.
 
 ```sh
-GUARDIAN_REAL_SMOKE=1 PYTHONPATH=src uv run --extra cloud python scripts/smoke-openai.py
+GUARDIAN_REAL_SMOKE=1 PYTHONPATH=src uv run --extra cloud python scripts/smoke_openai.py
 ```
 
 ## Device reviews

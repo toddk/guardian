@@ -5,6 +5,7 @@ import random
 import time
 
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from guardian.agent.worker import consume
 from guardian.collectors import Collector, Probe, Watch
@@ -15,14 +16,16 @@ from guardian.storage import database, persist
 from guardian.storage.devices import watches
 from guardian.storage.retention import expire
 
+logger = logging.getLogger(__name__)
+
 
 async def run_once(engine: Engine, collector: Collector, job: str,
                    failures: int = 0, settings: Settings | None = None) -> bool:
     retry = 2 ** min(3, failures + 1)
     try:
         batch = await collector.collect(job)
-    except Exception as error:
-        logging.error("Collector %s failed (%s)", job, type(error).__name__)
+    except (OSError, RuntimeError, ValueError, SQLAlchemyError) as error:
+        logger.error("Collector %s failed (%s)", job, type(error).__name__)
         persist(engine, job, time.time(), [], "error", retry, settings)
         return False
     failed = any(isinstance(item, Probe) and item.status == "error" for item in batch)

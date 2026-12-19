@@ -19,6 +19,8 @@ from dns.rdtypes.IN.A import A
 from guardian.collectors import Check, Neighbor, Probe, Watch, linux
 from guardian.config import LABEL, Live
 
+logger = logging.getLogger(__name__)
+
 MAX_WATCHES = 8
 MDNS = ("224.0.0.251", 5353)
 SERVICES = "_services._dns-sd._udp.local."
@@ -148,7 +150,7 @@ async def inventory(scope: Live, source: str, watches: list[Watch],
             async with asyncio.timeout(2):
                 names = await mdns_names(scope, source, peers)
         except OSError as exc:
-            logging.warning("mDNS lookup unavailable (%s)", type(exc).__name__)
+            logger.warning("mDNS lookup unavailable (%s)", type(exc).__name__)
         rows = linux.neighbors(scope)
     records: list[Neighbor | Probe | Check] = []
     for item in rows:

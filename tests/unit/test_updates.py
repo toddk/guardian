@@ -50,6 +50,19 @@ def test_automation_permissions():
     assert "GUARDIAN_DEPENDABOT_MERGE" in merge["if"]
 
 
+def test_trivy_gates_the_same_archive_that_is_published():
+    ci = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    steps = ci["jobs"]["observer"]["steps"]
+    scan = next(s for s in steps if s.get("uses", "").startswith("aquasecurity/trivy-action@"))
+    upload = next(s for s in steps if s.get("with", {}).get("name") == "arm64")
+    assert steps.index(scan) < steps.index(upload)
+    assert scan["with"]["input"] == upload["with"]["path"] == "/tmp/guardian.tar"
+    assert scan["with"]["scanners"] == "vuln"
+    assert set(scan["with"]["severity"].split(",")) == {"HIGH", "CRITICAL"}
+    assert scan["with"]["exit-code"] == "1" and not scan.get("continue-on-error")
+    assert not scan.get("if")
+
+
 def test_candidate_pinned_and_verified(tmp_path, monkeypatch):
     deploy = update.Deployment(tmp_path, "owner/guardian", "fixture")
     digest = "sha256:" + "a" * 64
@@ -79,6 +92,21 @@ def test_bad_signature_never_runs_candidate(tmp_path, monkeypatch):
         update.Deployment(tmp_path, "owner/repo", "live").update()
     assert runner.call_count == 2
     assert not (tmp_path / "state.json").exists()
+
+
+@pytest.mark.parametrize("failure", [OSError("private detail"), None])
+def test_notification_failure_is_nonfatal_and_redacted(monkeypatch, capsys, failure):
+    monkeypatch.setenv("GUARDIAN_NTFY_URL", "https://example.org/private_topic")
+    monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "private_token")
+    connection = Mock()
+    connection.request.side_effect = failure
+    connection.getresponse.return_value.status = 503
+    monkeypatch.setattr(update.http.client, "HTTPSConnection", Mock(return_value=connection))
+    update.notify("deployed")
+    connection.close.assert_called_once()
+    captured = capsys.readouterr()
+    assert captured.out == "deployed\n"
+    assert captured.err == "ntfy notification failed\n"
 
 
 def test_no_secret_in_commands(monkeypatch):

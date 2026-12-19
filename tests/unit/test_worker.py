@@ -5,7 +5,7 @@ import pytest
 
 from guardian.collectors.fixture import Fixtures
 from guardian.config import Settings
-from guardian.worker import schedule
+from guardian.worker import run_once, schedule
 
 
 @pytest.mark.anyio
@@ -34,3 +34,14 @@ async def test_scheduler_backoff_and_recovery():
     expire.assert_called_once()
     assert starts == [("gateway", 0), ("external", 0), ("inventory", 0),
                       ("gateway", 10), ("gateway", 15), ("gateway", 20)]
+
+
+@pytest.mark.anyio
+async def test_failed_collector_records_backoff_without_logging_details(caplog):
+    collector = AsyncMock()
+    collector.collect.side_effect = OSError("private device detail")
+    with patch("guardian.worker.persist") as persist:
+        assert not await run_once(AsyncMock(), collector, "inventory", failures=1)
+    assert persist.call_args.args[3:6] == ([], "error", 4)
+    assert "Collector inventory failed (OSError)" in caplog.text
+    assert "private device detail" not in caplog.text

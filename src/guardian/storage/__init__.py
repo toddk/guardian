@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
 
-from sqlalchemy import Engine, URL, create_engine, event, text
+from sqlalchemy import URL, Engine, create_engine, event, text
 
 from guardian.agent.queue import enqueue
 from guardian.collectors import Check, Neighbor, Probe

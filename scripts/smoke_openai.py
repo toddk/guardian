@@ -3,6 +3,7 @@ import asyncio
 import os
 
 from guardian.agent.providers import OpenAIProvider
+from guardian.agent.schema import Denied, Unavailable
 
 
 async def main() -> None:
@@ -18,7 +19,7 @@ async def main() -> None:
                 {"id": "opening-1", "target": "gateway", "status": "error", "error": "timeout"}
             ],
         }, 16000), timeout=60)
-    except Exception as error:
+    except (Denied, Unavailable, ImportError, OSError, ValueError) as error:
         raise SystemExit(f"Smoke test failed ({type(error).__name__}).") from None
     report = decision.findings
     if (decision.tool != "record_findings" or not report or report.incident_id != 1

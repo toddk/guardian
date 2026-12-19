@@ -8,9 +8,9 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import Connection, Engine, text
 
-from guardian.api.auth import admin_token, authorize
 from guardian.agent.queue import enqueue
 from guardian.agent.schema import Findings
+from guardian.api.auth import admin_token, authorize
 from guardian.config import Settings
 from guardian.diagnostics import EvidenceUnavailable, Report, diagnose
 from guardian.engine import Rule, record
