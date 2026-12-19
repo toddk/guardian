@@ -54,9 +54,12 @@ jobs:
         run: |
           docker buildx build --pull --no-cache-filter runtime \
             --provenance=false --platform linux/arm64 --load -t guardian:ci \
-            --label "guardian.run=$GITHUB_RUN_NUMBER" \
+            --build-arg "GUARDIAN_BUILD=$GITHUB_RUN_NUMBER" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          test "$(docker image inspect --format '{{index .Config.Labels "guardian.run"}}' guardian:ci)" = "$GITHUB_RUN_NUMBER"
+          docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' guardian:ci |
+            grep -Fx "GUARDIAN_BUILD=$GITHUB_RUN_NUMBER"
           docker run --rm --platform linux/arm64 --read-only --network none --cap-drop ALL \
             --tmpfs /app/data:uid=10001,gid=10001 guardian:ci python -m guardian.smoke
           docker save guardian:ci -o /tmp/guardian.tar

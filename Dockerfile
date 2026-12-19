@@ -35,10 +35,14 @@ RUN python -m pip uninstall --yes setuptools pip && \
     install -d -o 10001 -g 10001 /app/data
 COPY --from=dependencies /app/.venv /app/.venv
 ENV PYTHONPATH=/app/src PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
-COPY alembic.ini ./
+COPY alembic.ini pyproject.toml ./
 COPY migrations/ migrations/
 COPY src/ src/
 COPY --from=ui /ui/dist frontend/dist
 USER 10001:10001
 RUN ping -V
+# The host updater reads the label. The API reads the same number inside the container.
+ARG GUARDIAN_BUILD=""
+LABEL guardian.run="${GUARDIAN_BUILD}"
+ENV GUARDIAN_BUILD="${GUARDIAN_BUILD}"
 CMD ["uvicorn", "guardian.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

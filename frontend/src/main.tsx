@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   baseline,
+  buildLabel,
   read,
   series,
   summary,
@@ -163,7 +164,10 @@ function App() {
                 d="M4 16h6l3-7 4 13 3-6h5"
               />
             </svg>
-            Guardian
+            <span>
+              Guardian{" "}
+              <small>{buildLabel(data)}</small>
+            </span>
           </strong>
           <b>
             {data.mode === "fixture" ? "Fixture data · simulated" : "Live data"}

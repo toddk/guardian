@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availability, evidenceStatus, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
+import { availability, buildLabel, evidenceStatus, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
+
+test("header follows the API build across deployments and older releases", () => {
+  assert.equal(buildLabel({ version: "0.1.0", build: 68 }), "v0.1.0 · Build #68");
+  assert.equal(buildLabel({ version: "0.1.0", build: null }), "v0.1.0 · Local build");
+  assert.equal(buildLabel({}), "");
+});
 
 const a = {
   target: "host",

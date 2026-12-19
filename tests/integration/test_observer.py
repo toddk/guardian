@@ -1,4 +1,5 @@
 import time
+import tomllib
 from pathlib import Path
 
 import httpx
@@ -25,6 +26,24 @@ def migrate(engine):
 def client(settings, engine):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
                              base_url="http://localhost")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("build", [None, "", "68"])
+async def test_overview_reports_running_build(tmp_path, monkeypatch, build):
+    if build is None:
+        monkeypatch.delenv("GUARDIAN_BUILD", raising=False)
+    else:
+        monkeypatch.setenv("GUARDIAN_BUILD", build)
+    settings = Settings(data_dir=tmp_path)
+    engine = database(settings.database)
+    migrate(engine)
+    async with client(settings, engine) as api:
+        overview = (await api.get("/api/v1/overview")).json()
+        project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+        assert overview["version"] == project["version"]
+        assert overview["build"] == (68 if build else None)
+    engine.dispose()
 
 
 @pytest.mark.anyio

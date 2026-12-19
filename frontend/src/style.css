@@ -25,6 +25,15 @@ header strong {
   font-size: 21px;
   letter-spacing: -0.6px;
 }
+header strong small {
+  display: inline-block;
+  margin-left: 8px;
+  color: #b1c9cc;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
 header b {
   color: #ffe0a2;
   background: #463f30;
@@ -208,6 +217,10 @@ footer span {
   .axis,
   .ticks {
     font-size: 10px;
+  }
+  header strong small {
+    display: block;
+    margin-left: 0;
   }
   header b {
     font-size: 11px;

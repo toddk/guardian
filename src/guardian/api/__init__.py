@@ -1,4 +1,6 @@
+import os
 import time
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -60,6 +62,8 @@ class Freshness(BaseModel):
 
 
 class Overview(BaseModel):
+    version: str
+    build: int | None
     mode: str
     discovery: bool
     mdns: bool
@@ -81,7 +85,11 @@ def error_response(code: int, message: str) -> JSONResponse:
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
     config = settings or load()
     store = engine or database(config.database)
-    app = FastAPI(title="Guardian", docs_url=None, redoc_url=None,
+    with (Path(__file__).resolve().parents[3] / "pyproject.toml").open("rb") as manifest:
+        version = tomllib.load(manifest)["project"]["version"]
+    build_number = os.getenv("GUARDIAN_BUILD")
+    build = int(build_number) if build_number else None
+    app = FastAPI(title="Guardian", version=version, docs_url=None, redoc_url=None,
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     token = admin_token()
     register_devices(app, store, config, token)
@@ -165,7 +173,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 (p.target == str(scope.gateway) if p.probe_type == "gateway" else
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
-        return Overview(mode=config.mode, device_count=count, probes=probes, collectors=freshness(),
+        return Overview(version=version, build=build, mode=config.mode,
+                        device_count=count, probes=probes, collectors=freshness(),
                         discovery=not scope or scope.discovery, mdns=bool(scope and scope.mdns),
                         arp_target_count=len(scope.arp_targets) if scope else 0,
                         monitoring=config.monitoring, device_edits=bool(token), device_alerts=alerts,
