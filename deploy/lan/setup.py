@@ -1,10 +1,12 @@
 """Install the optional HTTPS proxy on a Linux Docker host. Run from a reviewed clone."""
 import argparse
+import errno
 import getpass
 import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -15,6 +17,7 @@ CONFIG = Path("/etc/guardian/lan")
 DATA = Path("/var/lib/guardian-lan/data")
 COMPOSE = ["docker", "compose", "-f", str(HERE / "compose.yaml")]
 IMAGE = "guardian-lan:local"
+DEFAULT_PORT = 8443
 PRIVATE = tuple(ipaddress.IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
@@ -27,12 +30,37 @@ def lan_address(value: str) -> ipaddress.IPv4Interface:
     return address
 
 
-def render(address: ipaddress.IPv4Interface, hashed: str) -> str:
+def render(address: ipaddress.IPv4Interface, hashed: str, port: int = DEFAULT_PORT) -> str:
     if not re.fullmatch(r"\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}", hashed):
         raise ValueError("Invalid password hash")
-    return (HERE / "Caddyfile.template").read_text().replace(
-        "@ADDRESS@", str(address.ip)
-    ).replace("@SUBNET@", str(address.network)).replace("@HASH@", hashed)
+    template = (HERE / "Caddyfile.template").read_text()
+    return (template.replace("@ORIGIN@", f"https://{address.ip}:{port}")
+            .replace("@ADDRESS@", str(address.ip))
+            .replace("@SUBNET@", str(address.network)).replace("@HASH@", hashed))
+
+
+def port_conflict(ip: ipaddress.IPv4Address, port: int) -> str:
+    return (f"TCP {ip}:{port} is already in use. Check sudo ss -ltnp 'sport = :{port}' "
+            "or rerun setup with --port and a free port.")
+
+
+def check_port(ip: ipaddress.IPv4Address, port: int) -> None:
+    # Bind briefly without listening or sending traffic. Allow an in-place
+    # password change when our current proxy holds the requested address.
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((str(ip), port))
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                sys.exit(f"Cannot bind {ip}:{port}. {exc.strerror}")
+            current = CONFIG / "Caddyfile"
+            if (current.is_file() and f"https://{ip}:{port} {{" in current.read_text().splitlines()
+                    and subprocess.check_output([
+                        *COMPOSE, "ps", "--status", "running", "-q", "proxy",
+                    ]).strip()):
+                return
+            sys.exit(port_conflict(ip, port))
 
 
 def check_host(address: ipaddress.IPv4Interface) -> None:
@@ -65,10 +93,16 @@ def password_hash() -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("address", type=lan_address, help="Pi IP/prefix, e.g. 192.168.1.42/24")
-    address = parser.parse_args().address
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                        help="HTTPS port (default %(default)s)")
+    args = parser.parse_args()
+    address, port = args.address, args.port
+    if not 1024 <= port <= 65535:
+        parser.error("--port must be between 1024 and 65535")
     check_host(address)
+    check_port(address.ip, port)
     subprocess.run([*COMPOSE, "build", "--pull"], check=True)
-    config = render(address, password_hash())
+    config = render(address, password_hash(), port)
     CONFIG.parent.mkdir(mode=0o755, exist_ok=True)
     os.umask(0o077)
     CONFIG.mkdir(parents=True, exist_ok=True)
@@ -86,9 +120,10 @@ def main() -> None:
     ], check=True)
     candidate.replace(CONFIG / "Caddyfile")
     subprocess.run([*COMPOSE, "up", "-d", "--no-build", "--force-recreate"], check=True)
-    url = f"https://{address.ip}:8443"
+    url = f"https://{address.ip}:{port}"
     public = CONFIG.parent / "lan-root.crt"
     pending = CONFIG / "lan-root.new"
+    reason = "Could not read the proxy's public certificate."
     for _ in range(30):
         time.sleep(1)
         # Read only the public certificate via the unprivileged container.
@@ -102,13 +137,21 @@ def main() -> None:
             "curl", "--disable", "--noproxy", "*", "-s", "--max-time", "3", "--cacert", str(pending),
             "-o", "/dev/null", "-w", "%{http_code}", url + "/",
         ], capture_output=True)
-        if check.returncode == 0 and check.stdout == b"401":
+        if check.returncode:
+            reason = f"curl exited with code {check.returncode} checking {url}."
+        elif check.stdout != b"401":
+            reason = f"Expected HTTP 401 from {url}, got {check.stdout.decode().strip()}."
+        else:
             pending.replace(public)
             public.chmod(0o644)
             print(f"HTTPS login verified at {url} (user guardian). Public certificate: {public}")
             return
     subprocess.run([*COMPOSE, "stop"], check=True)
-    sys.exit("HTTPS login check failed. Proxy stopped. Inspect docker compose -f deploy/lan/compose.yaml logs.")
+    logs = subprocess.run([*COMPOSE, "logs", "--tail=30", "proxy"], capture_output=True)
+    if f"{address.ip}:{port}: bind: address already in use".encode() in logs.stdout:
+        reason = port_conflict(address.ip, port)
+    sys.exit(f"HTTPS login check failed. Proxy stopped. {reason} "
+             "Inspect docker compose -f deploy/lan/compose.yaml logs.")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,19 @@ Review the files in `deploy/lan/`, then run this from `~/guardian`.
 sudo python3 deploy/lan/setup.py 192.168.1.73/24
 ```
 
+**If port 8443 is already in use**, check the listener on the Pi with
+`sudo ss -ltnp 'sport = :8443'`. You can leave that service running and
+choose another free TCP port between 1024 and 65535. For example, run
+
+```sh
+sudo python3 deploy/lan/setup.py 192.168.1.73/24 --port 9443
+```
+
+Use your chosen port in place of 8443 throughout this guide, including
+the firewall rule, both curl commands and the browser bookmark. Pass the
+same `--port` whenever you rerun setup. Docker keeps the configured port
+across restarts.
+
 Choose a unique dashboard password of 16–72 printable ASCII characters
 and save it in a password manager. Use a different password from your Pi
 account and any management token. The installer builds the proxy, stores
