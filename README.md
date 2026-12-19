@@ -66,6 +66,10 @@ signature verification, offline checks and database rollback. The development
 Compose stack above is independent of the managed deployment. Production
 publishing and automatic merges require explicit repository settings.
 
+The dashboard header shows the running API version and GitHub Actions
+build number. Compare it with the Guardian workflow run or the Pi's
+`current.run` after deployment. Builds outside CI show **Local build**.
+
 ## Native development
 
 Use Python 3.13 (project minimum 3.12), SQLite 3.35+, uv and Node 22.17+
@@ -121,7 +125,7 @@ and uv constraints are in `pyproject.toml`. The first connected `uv sync` genera
 | --- | --- |
 | `/healthz` | API process status |
 | `/readyz` | 503 for missing schema or missing/stale worker, 200 with degraded status for failed probes |
-| `/api/v1/overview` | Mode, known device count, latest batches and collector freshness |
+| `/api/v1/overview` | Version, build number, mode, known device count, latest batches and collector freshness |
 | `/api/v1/devices` | Known devices and most recent addresses |
 | `/api/v1/devices/{id}` | Device, observations, checks and edit history |
 | `/api/v1/devices/{id}/diagnostics` | Local comparison for the latest check or a retained `check_id` |

@@ -16,6 +16,8 @@ type LatestProbe = Probe & {
   p95_ms: number | null;
 };
 export type Overview = {
+  version: string;
+  build: number | null;
   mode: "fixture" | "live";
   discovery: boolean;
   mdns: boolean;
@@ -52,6 +54,11 @@ export type Device = {
   monitored: boolean;
   alert: boolean;
 };
+
+export function buildLabel({ version, build }: Pick<Overview, "version" | "build">) {
+  if (!version) return "";
+  return `v${version} · ${build == null ? "Local build" : `Build #${build}`}`;
+}
 
 export function summary(data: Overview) {
   if (data.collectors.some((c) => c.status === "error"))
