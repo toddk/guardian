@@ -9,7 +9,7 @@ import dns.exception
 import dns.resolver
 import httpx
 
-from guardian.collectors import Neighbor, Probe, linux
+from guardian.collectors import Check, Neighbor, Probe, Watch, discovery, linux
 from guardian.config import Live, public
 
 
@@ -17,10 +17,13 @@ class Failure(Exception):
     pass
 
 
-async def ping(scope: Live, timeout: float) -> None:
+async def ping(scope: Live, timeout: float, address: IPv4Address | None = None) -> None:
+    destination = address or scope.gateway
+    if not scope.permitted(destination):
+        raise ValueError("ping outside authorized scope")
     try:
         proc = await asyncio.create_subprocess_exec(
-            "ping", "-n", "-I", scope.interface, "-c", "1", "-W", str(timeout), str(scope.gateway),
+            "ping", "-n", "-I", scope.interface, "-c", "1", "-W", str(timeout), str(destination),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             env={"PATH": "/usr/bin:/bin"},
         )
@@ -79,7 +82,10 @@ def classify(exc: Exception) -> str:
 
 
 class LiveCollector:
-    def __init__(self, scope: Live, timeout: float) -> None:
+    def __init__(self, scope: Live, timeout: float,
+                 watches: Callable[[], list[Watch]] = list) -> None:
+        self.watches = watches
+        self.mdns_offset = 0
         self.scope = scope
         self.timeout = timeout
 
@@ -113,10 +119,25 @@ class LiveCollector:
                                     lambda: https(host, addresses[0], source, self.timeout))
         return [dns_result, result]
 
-    async def collect(self, job: str) -> list[Neighbor | Probe]:
-        source = linux.source_address(self.scope)
+    async def device_ping(self, ip: str) -> str:
+        try:
+            async with asyncio.timeout(1.5):
+                await ping(self.scope, 1, IPv4Address(ip))
+            return "ok"
+        except Failure as exc:
+            return str(exc)
+        except TimeoutError:
+            return "timeout"
+
+    async def collect(self, job: str) -> list[Neighbor | Probe | Check]:
+        source = linux.source_address(self.scope, inventory=job == "inventory")
         if job == "inventory":
-            return [*linux.neighbors(self.scope)]
+            watches = self.watches() if self.scope.monitoring else []
+            async with asyncio.timeout(12):
+                rows = await discovery.inventory(self.scope, source, watches, self.device_ping,
+                                                 self.mdns_offset)
+                self.mdns_offset += 16
+                return rows
         if job == "gateway":
             return [await self.measure("gateway", str(self.scope.gateway),
                                        lambda: ping(self.scope, self.timeout))]

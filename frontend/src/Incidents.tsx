@@ -129,7 +129,7 @@ export function Incidents({ data }: { data: Overview }) {
           <option value="">All activity ({data.incident_count})</option>
           <option value="open">Open</option>
           <option value="recovered">Recovered</option>
-          <option value="observed">New devices</option>
+          <option value="observed">Observations</option>
         </select>
       </div>
       {failed && <p role="alert">Could not refresh incidents. Retrying…</p>}

@@ -10,7 +10,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.8.22 /uv /usr/local/bin/uv
 WORKDIR /app
 # Reinstall the executable without file capabilities or setuid. With all
 # capabilities dropped, Linux can reject a cap_net_raw=ep binary at exec.
-RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping && \
+RUN apt-get update && apt-get install -y --no-install-recommends ieee-data iputils-ping && \
     ping_bin="$(command -v ping)" && \
     install -m 0755 "$ping_bin" "$ping_bin.unprivileged" && \
     mv "$ping_bin.unprivileged" "$ping_bin" && \

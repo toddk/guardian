@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
+import { availability, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
 
 const a = {
   target: "host",
@@ -60,4 +60,21 @@ test("manual requests leave the browser's HTTPS login header available", () => {
   assert.deepEqual(investigationHeaders("http:", "test", "uuid"), {
     Authorization: "Bearer test", "Idempotency-Key": "uuid",
   });
+});
+
+test("availability keeps the device observation separate from the last confirmed reply", () => {
+  const data = { monitoring: true, collectors: [{ job: "inventory", stale: false, status: "ok" }] };
+  const device = { monitored: true, checked_at: "now", check_status: "ok" };
+  assert.equal(availability({ ...device, monitored: false }, data), "Unmonitored");
+  assert.equal(availability(device, { ...data, monitoring: false }), "Paused");
+  assert.equal(availability(device, data), "Replied");
+  assert.equal(availability({ ...device, check_status: "timeout" }, data), "No reply");
+  assert.equal(availability({ ...device, alert: true }, data), "Missed replies");
+  assert.equal(availability({ ...device, check_status: "unknown" }, data), "Unconfirmed");
+  assert.equal(availability(device, { ...data, collectors: [] }), "Check delayed");
+});
+
+test("device edits keep the LAN login separate from the admin token", () => {
+  assert.deepEqual(managementHeaders("https:", "test"), {"X-Guardian-Authorization": "Bearer test"});
+  assert.deepEqual(managementHeaders("http:", "test"), {Authorization: "Bearer test"});
 });

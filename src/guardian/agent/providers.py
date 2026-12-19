@@ -42,6 +42,7 @@ class Fake:
             "external": "One or more HTTPS endpoints may have been unavailable.",
             "latency": "A transient delay may have affected this probe path.",
             "stale_collector": "The worker may have stopped or missed a collection deadline.",
+            "device_reachability": "The device may be asleep or filtering ICMP.",
             "new_device": "The observation may reflect a new or randomized address.",
         }
         supporting = [s["id"] for s in failed or opening]
@@ -53,6 +54,7 @@ class Fake:
             "external": "Compare error codes across endpoints.",
             "latency": "Compare the affected series with its median and 95th percentile.",
             "stale_collector": "Review the worker log around the missed deadline.",
+            "device_reachability": "Check the current address and power state.",
             "new_device": "Check whether a familiar device changed its address.",
         }
         history = context["results"][0]["records"]

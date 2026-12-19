@@ -6,9 +6,10 @@ from pathlib import Path
 from sqlalchemy import Engine, URL, create_engine, event, text
 
 from guardian.agent.queue import enqueue
-from guardian.collectors import Neighbor, Probe
+from guardian.collectors import Check, Neighbor, Probe
 from guardian.config import Settings
-from guardian.engine import check_collectors, check_probes, new_device, probe_evidence
+from guardian.engine import check_collectors, check_probes, probe_evidence
+from guardian.storage.devices import availability, observe
 from guardian.storage.retention import aggregate
 
 
@@ -25,7 +26,7 @@ def database(path: Path) -> Engine:
     return engine
 
 
-def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | Probe],
+def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | Probe | Check],
             status: str = "ok", retry_factor: int = 1, settings: Settings | None = None) -> None:
     with engine.begin() as db:
         config = settings or Settings()
@@ -37,8 +38,8 @@ def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | P
                        {"job": job})
         batch = []
         for item in records:
-            params = {**asdict(item), "now": now}
             if isinstance(item, Probe):
+                params = {**asdict(item), "now": now}
                 probe_id = db.execute(text("""
                     INSERT INTO probe_results
                     (timestamp, probe_type, target, vantage, resolver, status, latency_ms, error_code)
@@ -47,26 +48,12 @@ def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | P
                 """), params).scalar_one()
                 aggregate(db, now, item)
                 batch.append(probe_evidence(probe_id, now, item))
+            elif isinstance(item, Check):
+                availability(db, now, item)
+            elif isinstance(item, Neighbor):
+                observe(db, now, item)
             else:
-                device_id = db.execute(text("""
-                    INSERT INTO devices(display_name, interface, mac, first_seen, last_seen)
-                    VALUES (:name,:interface,:mac,:now,:now)
-                    ON CONFLICT(interface,mac) DO NOTHING RETURNING id
-                """), params).scalar_one_or_none()
-                is_new = device_id is not None
-                if device_id is None:
-                    device_id = db.execute(text("""
-                        UPDATE devices SET last_seen=:now
-                        WHERE interface=:interface AND mac=:mac RETURNING id
-                    """), params).scalar_one()
-                observation = db.execute(text("""
-                    INSERT INTO device_observations
-                    (device_id, observed_at, interface, ip, mac, source, confidence)
-                    VALUES (:id,:now,:interface,:ip,:mac,:source,'medium')
-                    RETURNING id
-                """), {**params, "id": device_id}).scalar_one()
-                if is_new:
-                    new_device(db, device_id, observation, now, item)
+                raise TypeError("unknown observation")
         if batch:
             check_probes(db, job, now, batch)
         db.execute(text("""

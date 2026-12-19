@@ -1,6 +1,4 @@
 import json
-import os
-import secrets
 import time
 from datetime import datetime
 from typing import Annotated
@@ -10,6 +8,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
 
+from guardian.api.auth import admin_token, authorize
 from guardian.agent.queue import enqueue
 from guardian.agent.schema import Findings
 from guardian.config import Settings
@@ -65,20 +64,15 @@ class Audit(Attempt):
 
 
 def register_investigations(app: FastAPI, store: Engine, config: Settings) -> None:
-    token = os.getenv("GUARDIAN_ADMIN_TOKEN", "")
-    enabled = config.agent_provider != "disabled" and len(token) >= 32 and token.isascii()
+    token = admin_token()
+    enabled = config.agent_provider != "disabled" and bool(token)
 
     @app.post("/api/v1/incidents/{incident_id}/investigate", status_code=202)
     def investigate(incident_id: int, request: Request,
                     idempotency_key: Annotated[UUID, Header()]) -> Queued:
         if not enabled:
             raise HTTPException(403, "manual_investigations_disabled")
-        supplied = request.headers.get("authorization", "").encode()
-        if not secrets.compare_digest(supplied, f"Bearer {token}".encode()):
-            raise HTTPException(401, "unauthorized")
-        origin = request.headers.get("origin")
-        if origin and origin != f"{request.url.scheme}://{request.headers['host']}":
-            raise HTTPException(403, "invalid_origin")
+        authorize(request, token)
         if not 0 < incident_id < 2**63:
             raise HTTPException(404, "incident_not_found")
         now = time.time()

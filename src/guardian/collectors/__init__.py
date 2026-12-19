@@ -9,6 +9,25 @@ class Neighbor:
     ip: str
     mac: str
     source: str
+    hostname: str | None = None
+    vendor_hint: str | None = None
+
+
+@dataclass(frozen=True)
+class Watch:
+    device_id: int
+    interface: str
+    mac: str
+    ip: str
+    since: float
+
+
+@dataclass(frozen=True)
+class Check:
+    watch: Watch
+    ip: str
+    status: str
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -23,4 +42,4 @@ class Probe:
 
 
 class Collector(Protocol):
-    async def collect(self, job: str) -> list[Neighbor | Probe]: ...
+    async def collect(self, job: str) -> list[Neighbor | Probe | Check]: ...

@@ -193,7 +193,7 @@ async def test_unsupported_findings(store, settings, invalid):
 async def test_privacy_and_all_read_tools(store, settings):
     outage(store, settings)
     malicious = Neighbor("secret instructions", "secret interface", "192.168.1.9",
-                         "00:00:11:22:aa:bb", "fixture")
+                         "00:00:11:22:aa:bb", "fixture", "secret.local", "secret vendor")
     persist(store, "inventory", time.time(), [malicious], settings=settings)
     assert query(store, "SELECT count(*) FROM jobs")[0] == 1
     task = claim(store, settings, "fake", time.time())

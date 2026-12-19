@@ -3,7 +3,7 @@
 The dashboard shows open incidents first, then the most recently updated
 activity. Select a row to see timestamps, the original measurements,
 a suggested check and, for recovered incidents, the recovery evidence.
-The filter separates **Open**, **Recovered** and **New devices**.
+The filter separates **Open**, **Recovered** and **Observations**.
 Confidence is a qualitative assessment of the evidence. Guardian makes
 no router changes. Only [opt-in investigations](investigations.md) can contact a model.
 
@@ -16,6 +16,7 @@ no router changes. Only [opt-in investigations](investigations.md) can contact a
 | DNS | At least one DNS error other than NXDOMAIN in each of three consecutive rounds | A successful HTTPS check in the triggering round supports a narrower diagnosis. Without it, the cause is uncertain. |
 | Latency | Three successive successful checks above the threshold for that series | Compare the measured times, median and 95th percentile with other series. |
 | Collector | A previously completed job missed its deadline, or three attempts failed before its first completion | Inspect the worker logs and check whether Guardian was stopped for maintenance. |
+| Monitored device | Three consecutive missed replies after a confirmed response | Review [reachability history](device-inventory.md) and check for sleep, filtering or an address change. |
 | New device | First observation of an interface and MAC pair | Review the inventory. This is informational and never counts as an open incident. |
 
 The gateway, DNS and HTTPS rules count collection rounds. Multiple targets
@@ -33,7 +34,7 @@ short streak. A stale interval or a collector exception breaks it. Scheduling
 includes jitter and retries at 2×, 4× and then 8× the configured interval.
 Three failed checks can therefore take substantially longer than three
 normal intervals. The API reports stale timestamps even when the entire
-worker is down. Only the worker writes incident history, so it records a
+worker is down. The worker records a
 complete worker stoppage when collection resumes. Two completed collections
 confirm recovery, even when the targets themselves are unhealthy.
 

@@ -63,7 +63,7 @@ async def test_fixture_restart(tmp_path: Path):
         for path in ("metrics?minutes=99999", "devices?limit=0", "metrics?probe_type=bad"):
             assert (await api.get("/api/v1/"+path)).json() == {"error": "invalid_parameters"}
         assert (await api.get("/api/v1/devices/999")).status_code == 404
-        assert (await api.patch("/api/v1/devices/1")).status_code == 405
+        assert (await api.patch("/api/v1/devices/1")).status_code == 422
         assert (await api.get("/", headers={"Host":"untrusted.example"})).status_code == 400
         persist(reopened, "gateway", time.time()-200, [])
         assert (await api.get("/readyz")).status_code == 503
