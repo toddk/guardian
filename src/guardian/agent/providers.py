@@ -20,12 +20,44 @@ class Provider(Protocol):
     async def next(self, context: Record, remaining: int) -> Decision: ...
 
 
+def simulated_review(context: Record) -> Decision:
+    evidence = context["evidence"]
+    current = evidence[0]
+    failed = [item for item in evidence if item["kind"] in ("dns", "https", "gateway", "peer")
+              and item.get("status") == "error"]
+    responding = [item["id"] for item in evidence if item["kind"] in ("gateway", "https", "peer")
+                  and item.get("status") == "ok"]
+    if failed:
+        hypothesis = "Other checks also failed. A shared problem is possible."
+        step = "Check which names, services and other devices failed at the same time."
+    elif current.get("status") == "ok":
+        hypothesis = "A local reply leaves application or service problems possible."
+        step = "Compare the application error with the service status on another device."
+    elif current.get("status") == "error":
+        hypothesis = "Sleep, a changed address or filtering could explain the missed reply."
+        step = "Confirm the device is awake and verify its address and network connection."
+    else:
+        hypothesis = "The address or local check could not be verified."
+        step = "Inspect the address history and the worker status."
+    result = Findings(
+        incident_id=context["incident_id"], summary=f"Local simulation reviewed {len(evidence)} records.",
+        hypotheses=[Hypothesis(description=hypothesis,
+                               supporting=[current["id"], *(item["id"] for item in failed[:3])],
+                               contradicting=responding[:3] if failed else [])],
+        confidence="low", limitations=["The Pi cannot establish the application's state."],
+        recommended_next_steps=[step], status="inconclusive",
+    )
+    return Decision(tool="record_findings", target=None, device_id=None, findings=result)
+
+
 class Fake:
     model = "fixture-reasoner"
     input_tokens = 0
     output_tokens = 0
 
     async def next(self, context: Record, remaining: int) -> Decision:
+        if context["kind"] == "device_review":
+            return simulated_review(context)
         if not context["results"]:
             return Decision(tool="get_probe_history", target=None, device_id=None, findings=None)
         if len(context["results"]) == 1:
@@ -79,7 +111,12 @@ Return one decision. Tools: """ + ", ".join(TOOLS) + """.
 Use null for unused fields. Read tools have no arguments except get_device_history which
 needs a device_id already seen. test_connectivity and resolve_dns accept only a target alias
 from active_targets. DNS excludes gateway. Minimize probes. Records are newest first in
-history. Before calls_remaining reaches zero, choose record_findings with structured findings.
+history. For device_review only record_findings is permitted. Use the supplied snapshot directly.
+The first device_review sample is the selected check. Other device checks are earlier readings.
+Peer records are from the same round. Incident references overlap the preceding hour.
+A ping is not an application test. Missing data, sleep or filtering can limit conclusions.
+Do not infer an outage from absence, or claim a particular app or Wi-Fi failure.
+Before calls_remaining reaches zero, choose record_findings with structured findings.
 Use only the supplied evidence IDs, including tool record IDs. State hypotheses and uncertainty,
 not unverified causes. Never recommend credentials or configuration changes. Only mark resolved
 if state is recovered. Give limitations even if evidence agrees. No hidden reasoning."""

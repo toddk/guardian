@@ -127,3 +127,11 @@ export function availability(d: Device, data: Overview) {
   if (d.check_status === "timeout") return "No reply";
   return "Unconfirmed";
 }
+
+export function evidenceStatus(s: { status: string; latency_ms?: number; error_code?: string }) {
+  if (s.status === "missing") return "Unknown";
+  if (s.status === "skipped" && s.error_code === "dns_failed") return "Skipped · DNS failed";
+  if (s.status === "unknown") return "Inconclusive" + (s.error_code ? " · " + s.error_code.replaceAll("_", " ") : "");
+  if (s.status === "ok" && s.latency_ms != null) return s.latency_ms + " ms";
+  return s.error_code ?? s.status;
+}

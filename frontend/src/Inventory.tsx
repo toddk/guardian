@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { availability, managementHeaders, read, stamp, type Device, type Overview } from "./data.ts";
+import { Diagnostics } from "./Diagnostics.tsx";
 
 type Detail = Device & {
   observations: { observed_at: string; ip: string; previous_ip: string | null;
     hostname: string | null; source: string }[];
-  checks: { checked_at: string; ip: string; status: string; reason: string | null }[];
+  checks: { id: number; checked_at: string; ip: string; status: string; reason: string | null }[];
   changes: { changed_at: string; display_name: string; label: string; trust_status: string; monitored: boolean }[];
 };
 
@@ -133,6 +134,7 @@ function History({ device, data }: { device: Device; data: Overview }) {
       </div>
       <p>{detail.hostname || "No hostname"} · {detail.vendor_hint || "No manufacturer hint"}</p>
       <small>Names and manufacturer hints can be misleading. A cached address or missed ping alone cannot establish availability.</small>
+      <Diagnostics device={detail} checks={detail.checks.slice(0, size)} />
       {data.device_edits
         ? <Edit device={detail} monitoring={data.monitoring} refresh={() => { setPage(0); refresh(n => n + 1); }} />
         : <p>Read only. Configure the API management token to rename or monitor devices.</p>}

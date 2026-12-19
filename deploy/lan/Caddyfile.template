@@ -23,7 +23,7 @@
 	}
 	@invalidAction {
 		method POST
-		not path_regexp ^/api/v1/incidents/[0-9]+/investigate$
+		not path_regexp ^/api/v1/(incidents|devices)/[0-9]+/investigate$
 	}
 	@invalidEdit {
 		method PATCH

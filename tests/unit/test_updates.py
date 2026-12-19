@@ -25,7 +25,10 @@ def test_version_policy(version, expected):
 def test_no_unrelated_edits():
     path = "pyproject.toml"
     original = Path(path).read_text()
-    bump = original.replace("dnspython==2.7.0", "dnspython==2.8.0")
+    _, deps = policy.read_manifest(path, original)
+    version = deps["app", "dnspython"]
+    base, patch = version.rsplit(".", 1)
+    bump = original.replace(f"dnspython=={version}", f"dnspython=={base}.{int(patch)+1}")
     assert policy.eligible(path, original, bump)
     assert not policy.eligible(path, original, bump + "\n[build-system]\nrequires=[]\n")
     assert not policy.eligible("Dockerfile", original, bump)

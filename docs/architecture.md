@@ -57,7 +57,12 @@ The worker evaluates each batch in the same transaction as the probes,
 observations and heartbeat. An event records the opening evidence. Each
 incident links to one event and has a unique active key while open.
 The second healthy round records recovery evidence on the incident.
-The API only reads those records. See [rules and retention](incidents.md).
+See [rules and retention](incidents.md).
+
+The API builds a [device comparison](device-troubleshooting.md) in a single
+read transaction anchored to a retained check. For an authenticated review,
+it records an informational event, observed incident and manual job in one
+write transaction. Device alerts remain independent of those observations.
 
 ## Investigations
 

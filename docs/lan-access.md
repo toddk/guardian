@@ -33,6 +33,10 @@ the router's address.
 For [device edits](device-inventory.md#5-refresh-the-https-proxy-for-edits),
 rerun the proxy installer after updating to the version that supports PATCH.
 
+For [manual device reviews](device-troubleshooting.md), rerun the installer
+after updating to allow the device investigation POST route. The local
+report uses existing read access.
+
 If you use **manual investigations**, deploy this revision of the dashboard
 before using that button over HTTPS. For a clone, use the
 [update procedure](pi-setup.md#7-check-and-operate-guardian) with your usual

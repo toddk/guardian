@@ -78,6 +78,10 @@ def exercise(container: str) -> None:
     headers["X-Guardian-Authorization"] = "Bearer synthetic-admin-token"
     assert request(ACTION, headers, method="POST") == 202
     path = "/api/v1/devices/1"
+    review = path + "/investigate?check_id=2"
+    assert request(review, LOGIN, method="POST") == 403
+    assert request(review, headers, method="POST") == 202
+    assert request(path, headers, method="POST") == 403
     assert request(path, LOGIN, method="PATCH") == 403
     assert request(path, {**headers, "Origin": "https://other.example"}, method="PATCH") == 403
     assert request(ACTION, headers, method="PATCH") == 403

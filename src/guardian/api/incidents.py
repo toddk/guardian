@@ -7,6 +7,8 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
 
+from guardian.diagnostics import Evidence
+
 State = Literal["open", "recovered", "observed"]
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -23,26 +25,6 @@ class Incident(BaseModel):
     summary: str
     confidence: str
     recommended_action: str
-
-
-class Evidence(BaseModel):
-    source: str
-    record_id: int | None = None
-    timestamp: datetime
-    target: str
-    status: str
-    probe_type: str | None = None
-    vantage: str | None = None
-    resolver: str | None = None
-    latency_ms: float | None = None
-    error_code: str | None = None
-    median_ms: float | None = None
-    p95_ms: float | None = None
-    sample_count: int | None = None
-    threshold_ms: float | None = None
-    device_id: int | None = None
-    mac: str | None = None
-    last_completed: datetime | None = None
 
 
 class IncidentDetail(Incident):

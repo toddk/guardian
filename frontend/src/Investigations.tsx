@@ -14,6 +14,8 @@ type History = {
   jobs: {
     id: number;
     provider: string;
+    incident_id: number;
+    compared_at: string | null;
     trigger: string;
     status: string;
     created_at: string;
@@ -87,7 +89,12 @@ function AuditTrail({ audit }: { audit: Audit }) {
   );
 }
 
-export function Investigations({ incident }: { incident: { id: number } }) {
+type Subject = { incident: { id: number } } | { device: { id: number }; checkId?: number };
+
+export function Investigations(props: Subject) {
+  const forDevice = "device" in props;
+  const subject = forDevice ? props.device : props.incident;
+  const checkId = forDevice ? props.checkId : undefined;
   const [history, setHistory] = useState<History>();
   const [audit, setAudit] = useState<Audit>();
   const [selected, select] = useState<number>();
@@ -96,7 +103,7 @@ export function Investigations({ incident }: { incident: { id: number } }) {
   const [failed, setFailed] = useState(false);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
-  const path = "incidents/" + incident.id;
+  const path = (forDevice ? "devices/" : "incidents/") + subject.id;
   useEffect(() => {
     let active = true;
     async function load() {
@@ -117,7 +124,7 @@ export function Investigations({ incident }: { incident: { id: number } }) {
     }
     load();
     return () => { active = false; };
-  }, [incident, path, selected, offset, reload]);
+  }, [subject, path, selected, offset, reload]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -127,7 +134,8 @@ export function Investigations({ incident }: { incident: { id: number } }) {
     setMessage("");
     setSending(true);
     try {
-      const response = await fetch("/api/v1/" + path + "/investigate", {
+      const query = forDevice ? "?check_id=" + checkId : "";
+      const response = await fetch("/api/v1/" + path + "/investigate" + query, {
         method: "POST",
         headers: investigationHeaders(location.protocol, String(token), crypto.randomUUID()),
         redirect: "error",
@@ -140,6 +148,8 @@ export function Investigations({ incident }: { incident: { id: number } }) {
         setMessage("Investigation requested.");
       } else {
         if (response.status === 429) setMessage("Wait a minute before requesting another run.");
+        else if (response.status === 403 && forDevice) setMessage("Check the management token and update the LAN proxy to allow device reviews.");
+        else if (response.status === 404 && forDevice) setMessage("This reading is no longer available. Refresh the local report.");
         else if (response.status === 409) setMessage("An investigation is already active.");
         else setMessage("Request denied. Check the management token and server settings.");
       }
@@ -155,15 +165,20 @@ export function Investigations({ incident }: { incident: { id: number } }) {
   return (
     <div className="investigations">
       <div className="row">
-        <h3>Investigations</h3>
+        <h3>{forDevice ? "Optional review · Device history" : "Investigations"}</h3>
         <small>{history.provider === "fake" ? "Local simulation" :
           history.provider === "openai" ? "OpenAI · sanitized evidence" : "Disabled"}</small>
       </div>
-      {history.manual_enabled && offset === 0 && !busy && (
+      {forDevice && history.manual_enabled && checkId && (
+        <small>{history.provider === "openai"
+          ? "Sends a minimized copy of this comparison to OpenAI. Charges may apply."
+          : "Review this comparison with the local simulation."}</small>
+      )}
+      {history.manual_enabled && offset === 0 && !busy && (!forDevice || checkId) && (
         <form className="row" onSubmit={submit}>
           <input type="password" name="token" autoComplete="off" required
             placeholder="Management token" aria-label="Management token" />
-          <button disabled={sending}>{sending ? "Requesting…" : "Investigate"}</button>
+          <button disabled={sending}>{sending ? "Requesting…" : forDevice ? "Request review" : "Investigate"}</button>
         </form>
       )}
       {failed && <p role="alert">Could not refresh audit history.</p>}
@@ -171,6 +186,7 @@ export function Investigations({ incident }: { incident: { id: number } }) {
       {history.jobs.slice(0, 5).map(job => (
         <div className="job" key={job.id}>
           <strong>Job #{job.id} · {job.status}</strong>
+          {job.compared_at && <small>Review of {stamp(job.compared_at)} · Observation #{job.incident_id}</small>}
           <small>{job.provider} · {job.trigger} · {stamp(job.created_at)}
             {job.status === "deferred" && " · retry after " + stamp(job.next_attempt_at)}
           </small>
