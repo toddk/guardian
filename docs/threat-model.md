@@ -10,12 +10,15 @@ dependencies, host routing and operating system.
   resolver and two to four distinct hostnames. Choose independent operators.
   The source address is checked on each job. DNS and HTTPS bind that address.
   The kernel chooses routes, so check policy routing on multi-homed hosts.
-  Discovery requires a second opt-in and sends no packets.
+  Passive inventory reads the cache. [Enhanced discovery](device-inventory.md)
+  separately gates multicast, configured neighbor checks and selected
+  monitoring. The worker checks the connected subnet before active collection.
 - **Rebinding and redirects.** Reject mixed or non-public A answers. Send
   HEAD to the validated literal IPv4 on port 443 with the approved Host and
   TLS server name. Disable environment proxies and redirects. No request
   endpoint accepts a probe destination. Ping receives an argument array.
-  The only LAN target is the authorized gateway.
+  LAN checks use the gateway, configured local addresses or selected devices.
+  Device edits cannot specify a probe destination. mDNS hints are untrusted.
 - **Disclosure.** Live mode exposes the approved names and source IP to the
   resolver, and synthetic traffic to the chosen HTTPS providers. The cloud
   investigator is opt-in and uses [minimized evidence](investigations.md#privacy-and-limits).
@@ -32,10 +35,10 @@ dependencies, host routing and operating system.
   password. Trust the Pi's private CA only for the intended host. Protect
   its keys and never publish the dashboard to the internet. A forwarding
   service on the LAN could conceal a client's real source.
-- **Manual actions.** The HTTPS proxy accepts POST only for investigations
-  from the exact configured Origin. It replaces browser login credentials
+- **Manual actions.** The HTTPS proxy permits investigation POST and device
+  PATCH requests only on specific paths from the configured Origin. It replaces browser login credentials
   with the separately supplied management bearer token before forwarding
-  to loopback. The API checks the token and records manual jobs. The shared
+  to loopback. The API checks the token and records manual jobs and device edits. The shared
   login cannot identify individual users. Keep request header logging off.
 - **Resource and availability risk.** Bounded concurrency, timeouts, retries,
   query limits and a single scheduler limit load. Watch disk usage as the database and

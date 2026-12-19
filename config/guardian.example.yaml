@@ -16,6 +16,11 @@ fixture_outage: false
 #   resolver: 9.9.9.9
 #   allowed_hosts: [www.cloudflare.com, www.google.com]
 #   discovery: false
+#   # Optional with discovery enabled and inventory_seconds >= 60.
+#   # Only include authorized local device addresses. See docs/device-inventory.md.
+#   arp_targets: []
+#   mdns: false
+#   monitoring: false
 # See docs/investigations.md before enabling. Use fake for an offline demo.
 agent_provider: disabled
 agent_auto: true

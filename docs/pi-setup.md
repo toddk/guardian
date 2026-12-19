@@ -184,6 +184,8 @@ live:
 Leave `discovery` off for the first check. When you're ready to inventory
 devices, set it to `true` and reapply the configuration. Guardian reads the
 Pi's IPv4 neighbor cache. Devices can be absent even when they're online.
+See [enhanced discovery and monitoring](device-inventory.md) for migration
+004, targeted checks, mDNS, device editing and alerts.
 
 ## 6. Start live monitoring
 

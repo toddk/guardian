@@ -60,6 +60,19 @@ See [delivery and recovery](updates.md). Configuration in source does not activa
 [Investigation setup and limits](investigations.md). Real SDK, live model and
 Pi deployment checks still need a connected environment and explicit opt-in.
 
+## 3.5. Enhanced device discovery and inventory
+
+- [x] Add opt-in targeted ARP resolution, mDNS hostname hints and offline vendor lookup.
+- [x] Add authenticated labels, trust settings, address history and an edit log.
+- [x] Monitor selected devices with evidence-based incidents and optional tab notifications.
+- [ ] Verify on the Pi with authorized devices and the updated HTTPS proxy.
+
+[Pi migration and setup](device-inventory.md)
+
+## 3.6. Device troubleshooting (proposed)
+
+- [ ] Correlate a selected device's checks with gateway, DNS and incident history.
+
 ## 4. Operational hardening
 
 - [x] Provide opt-in [authenticated LAN access over HTTPS](lan-access.md).

@@ -16,6 +16,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from guardian.config import Settings, load
 from guardian.engine import MIN_SAMPLES
 from guardian.storage import database
+from guardian.api.auth import admin_token
+from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
 from guardian.api.investigations import register_investigations
 
@@ -50,31 +52,6 @@ class LatestMetric(Metric):
     p95_ms: float | None = None
 
 
-class Device(BaseModel):
-    id: int
-    display_name: str
-    vendor_hint: str | None
-    interface: str
-    mac: str
-    ip: str
-    first_seen: datetime
-    last_seen: datetime
-    trust_status: str
-
-
-class Observation(BaseModel):
-    observed_at: datetime
-    interface: str
-    ip: str
-    mac: str
-    source: str
-    confidence: str
-
-
-class Detail(Device):
-    observations: list[Observation]
-
-
 class Freshness(BaseModel):
     job: str
     status: str
@@ -84,17 +61,17 @@ class Freshness(BaseModel):
 
 class Overview(BaseModel):
     mode: str
+    discovery: bool
+    mdns: bool
+    arp_target_count: int
+    monitoring: bool
+    device_alerts: list[int]
+    device_edits: bool
     device_count: int
     open_incidents: int
     incident_count: int
     probes: list[LatestMetric]
     collectors: list[Freshness]
-
-
-DEVICES = """
-    SELECT d.*, (SELECT ip FROM device_observations WHERE device_id=d.id
-        ORDER BY observed_at DESC, id DESC LIMIT 1) AS ip FROM devices d
-"""
 
 
 def error_response(code: int, message: str) -> JSONResponse:
@@ -106,6 +83,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     store = engine or database(config.database)
     app = FastAPI(title="Guardian", docs_url=None, redoc_url=None,
                   responses={code: {"model": Error} for code in (404, 422, 503)})
+    token = admin_token()
+    register_devices(app, store, config, token)
     register_history(app, store)
     register_investigations(app, store, config)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -145,9 +124,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "003":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "004":
                 raise HTTPException(503, "migration_required")
-            for table in ("devices", "device_observations", "probe_results", "incidents", "baselines",
+            for table in ("devices", "device_observations", "device_checks", "device_changes",
+                          "probe_results", "incidents", "baselines",
                           "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         jobs = freshness()
@@ -159,6 +139,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/api/v1/overview")
     def overview() -> Overview:
         with store.connect() as db:
+            alerts = list(db.scalars(text("""
+                SELECT id FROM incidents WHERE state='open'
+                AND dedupe_key LIKE 'device_reachability:%' ORDER BY id DESC LIMIT 8
+            """)))
             count = db.execute(text("SELECT count(*) FROM devices")).scalar_one()
             rows = db.execute(text("""
                 SELECT p.*, coalesce(b.sample_count,0) AS baseline_samples,
@@ -182,28 +166,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
         return Overview(mode=config.mode, device_count=count, probes=probes, collectors=freshness(),
+                        discovery=not scope or scope.discovery, mdns=bool(scope and scope.mdns),
+                        arp_target_count=len(scope.arp_targets) if scope else 0,
+                        monitoring=config.monitoring, device_edits=bool(token), device_alerts=alerts,
                         incident_count=total, open_incidents=active)
-
-    @app.get("/api/v1/devices")
-    def devices(limit: Limit = 50, offset: Offset = 0) -> list[Device]:
-        with store.connect() as db:
-            rows = db.execute(text(DEVICES + " ORDER BY last_seen DESC,id LIMIT :n OFFSET :i"),
-                              {"n": limit, "i": offset}).mappings()
-            return [Device.model_validate(row) for row in rows]
-
-    @app.get("/api/v1/devices/{device_id}")
-    def detail(device_id: int, limit: Limit = 50, offset: Offset = 0) -> Detail:
-        if not 0 < device_id < 2**63:
-            raise HTTPException(404, "device_not_found")
-        with store.connect() as db:
-            device = db.execute(text(DEVICES + " WHERE id=:id"), {"id": device_id}).mappings().first()
-            if device is None:
-                raise HTTPException(404, "device_not_found")
-            rows = db.execute(text("""
-                SELECT * FROM device_observations WHERE device_id=:id
-                ORDER BY observed_at DESC,id DESC LIMIT :n OFFSET :i
-            """), {"id": device_id, "n": limit, "i": offset}).mappings()
-            return Detail.model_validate({**device, "observations": list(rows)})
 
     @app.get("/api/v1/metrics")
     def metrics(probe_type: Literal["gateway", "dns", "https"] | None = None,

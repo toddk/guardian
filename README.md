@@ -29,6 +29,13 @@ The UI polls every five seconds. Expect another gateway sample in about 30
 seconds and a new guest device after about five minutes. Stop with
 `docker compose down`. The named volume persists. The default Compose file runs fixtures only.
 
+## Device inventory
+
+[Upgrade a Pi and configure discovery](docs/device-inventory.md) before
+enabling the new settings. Migration 004 adds hostname hints, authenticated
+device labels, address history and optional monitoring. Active discovery
+is off by default. LAN edits require an updated Guardian proxy.
+
 ## Incident history
 
 Select a dashboard incident to inspect its opening measurements and recovery
@@ -109,7 +116,8 @@ and uv constraints are in `pyproject.toml`. The first connected `uv sync` genera
 | `/readyz` | 503 for missing schema or missing/stale worker, 200 with degraded status for failed probes |
 | `/api/v1/overview` | Mode, known device count, latest batches and collector freshness |
 | `/api/v1/devices` | Known devices and most recent addresses |
-| `/api/v1/devices/{id}` | Device and paginated observations |
+| `/api/v1/devices/{id}` | Device, observations, checks and edit history |
+| `PATCH /api/v1/devices/{id}` | Management token required to change display name, trust or monitoring |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |
 | `/api/v1/incidents` | Open first, optional `state` of `open`, `recovered` or `observed` |

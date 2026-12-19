@@ -33,6 +33,12 @@ database. This is a heuristic. MAC rotation can yield multiple rows, spoofing
 or reuse can conflate devices, and IP changes do not establish a new identity.
 The ARP table can be stale and omits many devices. Trust starts unknown.
 
+Migration 004 adds [device management and monitoring](device-inventory.md).
+The single inventory job optionally enriches cache observations with mDNS
+and offline manufacturer hints. It deduplicates targeted checks and records
+separate availability evidence. The API audits operator edits and can retire
+an alert when monitoring stops. Local display names never become probe targets.
+
 FastAPI serves the compiled React dashboard from the same origin. The default Compose
 worker has networking disabled. Native Linux supplies the interface address,
 ping binary and ARP table for live mode. Monitoring runs independently of the optional investigator.

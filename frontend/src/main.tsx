@@ -3,13 +3,13 @@ import { createRoot } from "react-dom/client";
 import {
   baseline,
   read,
-  stamp,
   series,
   summary,
   type Probe,
   type Overview,
   type Device,
 } from "./data.ts";
+import { Inventory } from "./Inventory.tsx";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
 
@@ -215,58 +215,7 @@ function App() {
           </section>
         </div>
         <Incidents data={data} />
-        <section>
-          <div className="row">
-            <h2>
-              Device inventory <em>{data.device_count}</em>
-            </h2>
-            <small>Last seen in local time</small>
-          </div>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    "Device",
-                    "IPv4",
-                    "MAC address",
-                    "Interface",
-                    "Trust",
-                    "Last seen",
-                  ].map((s) => (
-                    <th key={s}>{s}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {devices.map((d) => (
-                  <tr key={d.id}>
-                    <td>{d.display_name}</td>
-                    <td>{d.ip}</td>
-                    <td>{d.mac}</td>
-                    <td>{d.interface}</td>
-                    <td>{d.trust_status}</td>
-                    <td>{stamp(d.last_seen)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!devices.length && <p>No devices observed.</p>}
-          {data.device_count > pageSize && (
-            <div className="row">
-              <button disabled={!page} onClick={() => setPage(page - 1)}>
-                Previous
-              </button>
-              <button
-                disabled={(page + 1) * pageSize >= data.device_count}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </section>
+        <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
         <footer>
           <strong>Collectors</strong>
           {data.collectors.map((c) => (

@@ -21,7 +21,8 @@ ACTIVE = ("test_connectivity", "resolve_dns")
 ERRORS = {"timeout", "nxdomain", "servfail", "refused", "tls", "dns_failed", "blocked_address",
           "network_error", "resolver_error", "ping_unavailable", "ping_start_failed",
           "ping_missing", "ping_exec_denied"}
-KINDS = {"gateway", "external", "dns", "https", "new_device", "latency", "stale_collector"}
+KINDS = {"gateway", "external", "dns", "https", "new_device", "device_reachability",
+         "latency", "stale_collector"}
 
 
 def safe_error(value: str | None) -> str | None:

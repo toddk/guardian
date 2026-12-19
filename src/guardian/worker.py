@@ -7,11 +7,12 @@ import time
 from sqlalchemy import Engine
 
 from guardian.agent.worker import consume
-from guardian.collectors import Collector, Probe
+from guardian.collectors import Collector, Probe, Watch
 from guardian.collectors.fixture import Fixtures
 from guardian.collectors.live import LiveCollector
 from guardian.config import Settings, load
 from guardian.storage import database, persist
+from guardian.storage.devices import watches
 from guardian.storage.retention import expire
 
 
@@ -58,6 +59,15 @@ async def serve(settings: Settings, engine: Engine, collector: Collector) -> Non
             tasks.create_task(consume(engine, settings))
 
 
+def build_collector(settings: Settings, engine: Engine) -> Collector:
+    def monitored() -> list[Watch]:
+        return watches(engine)
+
+    if settings.live:
+        return LiveCollector(settings.live, settings.timeout_seconds, monitored)
+    return Fixtures(settings.fixture_outage, monitored)
+
+
 def main() -> None:
     settings = load()
     engine = database(settings.database)
@@ -66,11 +76,7 @@ def main() -> None:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("Guardian worker already running") from None
-        collector: Collector = (
-            LiveCollector(settings.live, settings.timeout_seconds) if settings.live
-            else Fixtures(outage=settings.fixture_outage)
-        )
-        asyncio.run(serve(settings, engine, collector))
+        asyncio.run(serve(settings, engine, build_collector(settings, engine)))
 
 
 if __name__ == "__main__":

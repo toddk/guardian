@@ -27,6 +27,12 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def do_PATCH(self):
+        assert self.headers["Origin"] == "http://127.0.0.1:8000"
+        assert self.headers["Authorization"] == "Bearer synthetic-admin-token"
+        self.send_response(200)
+        self.end_headers()
+
     def do_POST(self):
         assert self.headers["Origin"] == "http://127.0.0.1:8000"
         assert self.headers["Idempotency-Key"] == "example"
@@ -71,6 +77,11 @@ def exercise(container: str) -> None:
     assert request(ACTION, headers, method="POST") == 401
     headers["X-Guardian-Authorization"] = "Bearer synthetic-admin-token"
     assert request(ACTION, headers, method="POST") == 202
+    path = "/api/v1/devices/1"
+    assert request(path, LOGIN, method="PATCH") == 403
+    assert request(path, {**headers, "Origin": "https://other.example"}, method="PATCH") == 403
+    assert request(ACTION, headers, method="PATCH") == 403
+    assert request(path, headers, method="PATCH") == 200
 
 
 def main() -> None:

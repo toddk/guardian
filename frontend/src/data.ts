@@ -17,6 +17,12 @@ type LatestProbe = Probe & {
 };
 export type Overview = {
   mode: "fixture" | "live";
+  discovery: boolean;
+  mdns: boolean;
+  arp_target_count: number;
+  monitoring: boolean;
+  device_edits: boolean;
+  device_alerts: number[];
   device_count: number;
   open_incidents: number;
   incident_count: number;
@@ -31,11 +37,20 @@ export type Overview = {
 export type Device = {
   id: number;
   display_name: string;
+  label: string;
+  first_seen: string;
+  vendor_hint: string | null;
   ip: string;
   mac: string;
   interface: string;
   last_seen: string;
   trust_status: string;
+  hostname: string | null;
+  checked_at: string | null;
+  check_status: string | null;
+  check_reason: string | null;
+  monitored: boolean;
+  alert: boolean;
 };
 
 export function summary(data: Overview) {
@@ -91,8 +106,24 @@ export function investigationPending(status: string) {
   return ["queued", "running", "deferred"].includes(status);
 }
 
-export function investigationHeaders(protocol: string, token: string, key: string) {
+export function managementHeaders(protocol: string, token: string) {
   // On the LAN, the browser uses Authorization for the HTTPS proxy login.
   const name = protocol === "https:" ? "X-Guardian-Authorization" : "Authorization";
-  return { [name]: "Bearer " + token, "Idempotency-Key": key };
+  return { [name]: "Bearer " + token };
+}
+
+export function investigationHeaders(protocol: string, token: string, key: string) {
+  return { ...managementHeaders(protocol, token), "Idempotency-Key": key };
+}
+
+export function availability(d: Device, data: Overview) {
+  if (!d.monitored) return "Unmonitored";
+  if (!data.monitoring) return "Paused";
+  const inventory = data.collectors.find(c => c.job === "inventory");
+  if (!inventory || inventory.stale || inventory.status === "error") return "Check delayed";
+  if (d.alert) return "Missed replies";
+  if (!d.checked_at) return "Pending";
+  if (d.check_status === "ok") return "Replied";
+  if (d.check_status === "timeout") return "No reply";
+  return "Unconfirmed";
 }

@@ -43,10 +43,18 @@ class Settings(BaseModel):
             raise ValueError("cloud investigations require live mode")
         if self.live and self.fixture_outage:
             raise ValueError("fixture outages are disabled in live mode")
+        if self.live and self.live.active_inventory and self.inventory_seconds < 60:
+            raise ValueError("active inventory requires inventory_seconds >= 60")
         return self
 
+    @property
+    def monitoring(self) -> bool:
+        return not self.live or self.live.monitoring
+
     def freshness_limit(self, job: str, retry_factor: int) -> float:
-        return self.intervals[job] * retry_factor * 1.1 + max(10, 3 * self.timeout_seconds)
+        inventory_budget = 12 if self.live and self.live.active_inventory else 0
+        return (self.intervals[job] * retry_factor * 1.1
+                + max(10, 3 * self.timeout_seconds) + inventory_budget)
 
     @property
     def database(self) -> Path:
@@ -67,6 +75,14 @@ class Live(BaseModel):
     allowed_hosts: tuple[str, ...] = Field(min_length=2, max_length=4)
     discovery: bool = Field(default=False, strict=True)
 
+    arp_targets: tuple[IPv4Address, ...] = Field(default=(), max_length=16)
+    mdns: bool = Field(default=False, strict=True)
+    monitoring: bool = Field(default=False, strict=True)
+
+    @property
+    def active_inventory(self) -> bool:
+        return bool(self.arp_targets or self.mdns or self.monitoring)
+
     def permitted(self, ip: IPv4Address) -> bool:
         return ip in self.cidr and ip not in (self.cidr.network_address, self.cidr.broadcast_address)
 
@@ -75,6 +91,12 @@ class Live(BaseModel):
         if not (24 <= self.cidr.prefixlen <= 30 and
                 any(self.cidr.subnet_of(net) for net in PRIVATE) and self.permitted(self.gateway)):
             raise ValueError("require a private /24 to /30 with a usable gateway")
+        if self.active_inventory and not self.discovery:
+            raise ValueError("enable discovery before enabling active inventory")
+        if len(set(self.arp_targets)) != len(self.arp_targets) or any(
+            not self.permitted(ip) or ip == self.gateway for ip in self.arp_targets
+        ):
+            raise ValueError("use unique, in-scope device addresses for arp_targets")
         if not public(self.resolver):
             raise ValueError("require an explicitly approved public IPv4 DNS resolver")
         if len(set(self.allowed_hosts)) != len(self.allowed_hosts):

@@ -16,20 +16,25 @@
 	tls internal
 
 	@outside not remote_ip @SUBNET@
-	@unsupported not method GET HEAD POST
+	@unsupported not method GET HEAD POST PATCH
 	@invalidOrigin {
-		method POST
+		method POST PATCH
 		not header Origin @ORIGIN@
 	}
 	@invalidAction {
 		method POST
 		not path_regexp ^/api/v1/incidents/[0-9]+/investigate$
 	}
+	@invalidEdit {
+		method PATCH
+		not path_regexp ^/api/v1/devices/[0-9]+$
+	}
 	route {
 		respond @outside 403
 		respond @unsupported 405
 		respond @invalidOrigin 403
 		respond @invalidAction 403
+		respond @invalidEdit 403
 		basic_auth {
 			guardian @HASH@
 		}
