@@ -52,8 +52,8 @@ constraint-dependencies = [
     "idna==3.19",
     "mako==1.4.1",
     "markupsafe==3.0.3",
-    "pydantic-core==2.46.4",
+    "pydantic-core==2.50.5",
     "starlette==1.6.0",
-    "typing-inspection==0.4.2",
+    "typing-inspection==0.4.4",
     "typing-extensions==4.16.0",
 ]
