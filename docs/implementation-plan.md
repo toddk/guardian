@@ -8,11 +8,11 @@
 - [x] Add read-only API, same-origin dashboard, pagination and freshness indicators.
 - [x] Exercise restart persistence, migration round trip, restricted targets and mocked probes.
 - [x] Provide Docker Compose, ARM64 CI build configuration and manual Pi validation steps.
-- [ ] Resolve and commit uv.lock in a connected environment. Run Ruff and mypy.
+- [x] Resolve and commit uv.lock in a connected environment. Run Ruff and mypy.
 - [ ] Verify browser rendering, native loopback serving, Docker startup and ARM64 build.
 - [ ] Run the [manual Pi checklist](pi-validation.md) with operator authorization.
 
-### Local verification
+### Original milestone 1 verification
 
 | Command or check | Result |
 | --- | --- |
@@ -37,7 +37,8 @@ CI has been defined but has not run here.
 - [x] Add ARM64 fixture tests, Trivy scans, GHCR publishing and keyless signing.
 - [x] Add systemd polling, verification, offline smoke tests, SQLite snapshots, readiness checks, rollback and optional notifications.
 - [x] Test policy decisions and recovery locally with simulated GitHub, registry and Docker calls.
-- [ ] Generate and review uv.lock, remove temporary constraints, and pass connected CI.
+- [x] Generate and commit uv.lock and pass connected CI.
+- [ ] Review remaining temporary transitive constraints before relaxing them.
 - [ ] Apply GitHub settings, verify rules and enable selected automation.
 - [ ] Validate publication, signature verification, timed deployment, alerts and recovery on a Pi.
 
@@ -77,6 +78,18 @@ Pi deployment checks still need a connected environment and explicit opt-in.
 - [ ] Verify a monitored device and the updated HTTPS proxy on the Pi.
 
 [Device troubleshooting walkthrough](device-troubleshooting.md)
+
+## 3.7. Signed releases and Pi migration
+
+- [x] Resolve the CI lint and dependency issues and refresh runtime packages.
+- [x] Check main's release readiness and provide explicit opt-in publishing.
+- [x] Verify the signature and annotations before promotion and check the stable digest.
+- [x] Transfer the stopped clone's live database and WAL from a read-only volume.
+- [x] Test invalid data, preflight refusal, failed startup and interrupted migration locally.
+- [ ] Run the new ARM64 transfer rehearsal in CI and publish from protected main.
+- [ ] Verify the move, polling, notification and rollback on owner hardware.
+
+[Publish and move an existing Pi](signed-releases.md)
 
 ## 4. Operational hardening
 

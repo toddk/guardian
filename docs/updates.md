@@ -2,13 +2,16 @@
 
 The developer stack in the repository root stays independent. The managed
 stack uses its own project name and data under `/var/lib/guardian`. Choose
-one stack per host. They use the same loopback port. Switching stacks does
-not transfer existing data. Back up existing installations separately first.
+one stack per host. They use the same loopback port. **Already running
+a live clone?** Follow [the one-time move](signed-releases.md) to publish
+and transfer its database before starting any managed services.
 
 ## 1. Bootstrap the repository once
 
-Use a connected development machine with Python 3.12+, uv, Node 22 and the
-GitHub CLI. From the repository root, run
+If your repository already has a reviewed lock and green CI, skip the
+bootstrap commands. For a new repository, use a connected development
+machine with Python 3.12+, uv, Node 22 and the GitHub CLI. From the
+repository root, run
 
 ```sh
 scripts/bootstrap-lock.sh
@@ -23,8 +26,8 @@ The script resolves the original constraints and then removes those temporary
 pins so Dependabot can update transitive dependencies. Review and commit
 `uv.lock` and the corresponding `pyproject.toml` together with this milestone.
 Without a tracked lock, CI can produce a `python-lock` artifact for inspection
-but deliberately fails the required check. Run a PR through CI before turning
-on enforcement. Confirm the job called `observer` passes.
+but deliberately fails the required check. Run a PR through CI before
+turning on enforcement. Confirm the job called `observer` passes.
 
 After these files reach main, sign in to gh as a repository administrator.
 Make sure the dependency graph and Actions are enabled. Review and run
@@ -49,10 +52,13 @@ identity and release metadata can be visible in public transparency logs
 even for a private repository. Keep publishing disabled if that is unsuitable.
 
 ```sh
-gh variable set GUARDIAN_RELEASES --repo toddk/guardian --body true
-gh workflow run ci.yml --repo toddk/guardian --ref main
+python3 scripts/releases.py toddk/guardian
+python3 scripts/releases.py toddk/guardian --enable
 ```
 
+The first command is read-only. The second enables publication and requests
+a main build after checking the branch rules and the most recent main
+observer result. See [release activation](signed-releases.md#1-publish-from-github).
 Confirm the successfully signed package appears in GHCR. Check its visibility,
 repository access, and that the package grants this workflow write access.
 Enable merging independently after reviewing a Dependabot PR.

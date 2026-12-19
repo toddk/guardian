@@ -82,3 +82,9 @@ into live monitoring with the explicit `deploy/live.yaml` override. The independ
 managed stack under deploy/ uses a signed ARM64 release digest, a host
 systemd timer and a local backup journal. Its optional live override gives
 only the worker host networking. See [delivery and recovery](updates.md).
+
+The [one-time migration](signed-releases.md) shares the updater lock and
+journal. A verified container imports a stopped clone's database from its
+read-only volume without network access. The host waits for new samples
+before accepting the release. Failed or interrupted moves can restart
+the original containers by their recorded IDs.

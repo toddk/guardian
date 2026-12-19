@@ -45,6 +45,41 @@ def command(*args: str, image: str = "", timeout: int = 180) -> str:
     return subprocess.check_output(args, text=True, timeout=timeout, env=env).strip()
 
 
+def live_clone(project: str) -> tuple[list[str], str]:
+    """Identify the exact running clone without reading its credentials or running checkout code."""
+    if not re.fullmatch("[a-z0-9][a-z0-9_-]*", project) or project == "guardian-managed":
+        raise ValueError("invalid clone project")
+    volume = f"{project}_guardian-data"
+    containers = []
+    for service in ("api", "worker"):
+        container = command("docker", "ps", "--quiet", "--no-trunc", "--filter",
+                            f"label=com.docker.compose.project={project}", "--filter",
+                            f"label=com.docker.compose.service={service}")
+        if not re.fullmatch("[a-f0-9]{64}", container):
+            raise RuntimeError(f"expected one running clone {service}")
+        mounts = json.loads(command("docker", "inspect", "--format", "{{json .Mounts}}", container))
+        if not any(m["Destination"] == "/app/data" and m["Type"] == "volume"
+                   and m["Name"] == volume for m in mounts):
+            raise RuntimeError("unexpected clone data volume")
+        if not any(m["Destination"] == "/app/config.yaml" and m["Type"] == "bind"
+                   and m["Source"] == "/etc/guardian/live.yaml" and not m["RW"] for m in mounts):
+            raise RuntimeError("expected the read-only live configuration")
+        names = command("docker", "inspect", "--format",
+                        '{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}', container)
+        if ({"GUARDIAN_ADMIN_TOKEN", "OPENAI_API_KEY"} & set(names.splitlines())
+                and os.getenv("GUARDIAN_AGENT_ENV") != "1"):
+            raise RuntimeError("set GUARDIAN_AGENT_ENV=1 to preserve credential files")
+        containers.append(container)
+    if set(volume_users(volume)) != set(containers):
+        raise RuntimeError("unexpected clone volume users")
+    return containers, volume
+
+
+def volume_users(volume: str) -> list[str]:
+    return command("docker", "ps", "--quiet", "--no-trunc",
+                   "--filter", f"volume={volume}").splitlines()
+
+
 class Deployment:
     def __init__(self, root: Path, repo: str, mode: str):
         if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", repo) or mode not in ("fixture", "live"):
@@ -171,6 +206,20 @@ class Deployment:
         failed = pending["release"]
         previous = self.state["current"]
         self.compose(failed, "down", "--remove-orphans")
+        if "clone" in pending:
+            # Preserve any partial import for diagnosis. Never replace the original volume.
+            if self.data.exists() and any(self.data.iterdir()):
+                quarantine = self.root / f"failed-import-{failed['run']}-{time.time_ns()}"
+                self.data.rename(quarantine)
+            if not self.data.exists():
+                self.data.mkdir(mode=0o700)
+            os.chown(self.data, 10001, 10001)
+            command("docker", "start", *pending["clone"])
+            self.state["needs_adoption"] = True
+            self.state.pop("pending")
+            self.save()
+            notify("Guardian migration failed, original containers restarted")
+            return
         if pending["snapshot"]:
             self.restore(self.root / pending["snapshot"])
         if previous:
@@ -196,10 +245,53 @@ class Deployment:
         self.save()
         self.recover()
 
+    def adopt_live(self, project: str) -> None:
+        """One-time cutover. Record recovery instructions before stopping either writer."""
+        if self.mode != "live" or self.state["current"] or "pending" in self.state:
+            raise RuntimeError("adoption requires an uninitialized live deployment")
+        if self.data.is_symlink() or any(self.data.iterdir()):
+            raise RuntimeError("managed data directory must be empty")
+        containers, volume = live_clone(project)
+        release = self.candidate()
+        if not release:
+            raise RuntimeError("no eligible release")
+        self.preflight(release)
+        # A still-published 3.6 image may pass its smoke test but lack the importer.
+        self.compose(release, "run", "--rm", "--no-deps", "migrate", "python", "-c",
+                     "from guardian.transfer import import_live")
+        if live_clone(project) != (containers, volume) or any(self.data.iterdir()):
+            raise RuntimeError("deployment changed during preflight")
+        self.state["pending"] = {"release": release, "clone": containers}
+        self.save()
+        try:
+            command("docker", "stop", "--timeout", "30", *containers)
+            if volume_users(volume):
+                raise RuntimeError("clone volume is still in use")
+            command("docker", "run", "--rm", "--pull=never", "--network", "none",
+                    "--read-only", "--user", "10001:10001", "--cap-drop", "ALL",
+                    "--security-opt", "no-new-privileges",
+                    "--mount", f"type=volume,src={volume},dst=/source,readonly,volume-nocopy",
+                    "--mount", f"type=bind,src={self.data},dst=/app/data",
+                    release["image"], "python", "-m", "guardian.transfer", timeout=600)
+            db = self.data / "live.sqlite3"
+            if not db.is_file() or db.is_symlink() or not db.stat().st_size:
+                raise RuntimeError("imported database missing")
+            self.start(release)
+        except Exception:
+            self.recover()
+            raise
+        self.state.pop("pending")
+        self.state.pop("needs_adoption", None)
+        self.state.update(current=release, highest=release["run"], adopted_from=project)
+        self.save()
+        notify(f"Guardian moved to signed release {release['revision'][:12]} (run {release['run']})")
+
     def update(self) -> None:
         if "pending" in self.state:
             self.recover()
             return
+        if self.state.get("needs_adoption"):
+            raise RuntimeError("retry the clone migration before enabling updates")
         release = self.candidate()
         if not release:
             return
@@ -243,6 +335,8 @@ def main() -> None:
         updater = Deployment(ROOT, os.environ["GUARDIAN_REPO"], os.getenv("GUARDIAN_MODE", "fixture"))
         if sys.argv[1:] == ["--restore-previous-and-discard-new-data"]:
             updater.rollback()
+        elif sys.argv[1:] == ["--adopt-live"]:
+            updater.adopt_live(os.getenv("GUARDIAN_CLONE_PROJECT", "guardian"))
         elif len(sys.argv) == 1:
             updater.update()
         else:

@@ -190,7 +190,8 @@ See [enhanced discovery and monitoring](device-inventory.md) for migration
 ## 6. Start live monitoring
 
 **Choose one path.** Both use the file from step 5 and the same dashboard URL.
-They store history separately. Switching paths does not copy history.
+They store history separately. To keep existing data when moving from A to B,
+follow [the one-time move](signed-releases.md) before starting the managed stack.
 
 ### A. Run from your clone
 
