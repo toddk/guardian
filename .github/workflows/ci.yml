@@ -47,7 +47,7 @@ jobs:
         run: |
           docker compose -f deploy/lan/compose.yaml config --quiet
           docker compose -f deploy/lan/compose.yaml build
-          PYTHONPATH=. python3 scripts/smoke-lan.py
+          PYTHONPATH=. python3 scripts/smoke_lan.py
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build the release candidate once

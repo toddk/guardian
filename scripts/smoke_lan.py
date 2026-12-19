@@ -47,7 +47,7 @@ def exercise(container: str) -> None:
         time.sleep(1)
         cert = subprocess.run([
             "docker", "exec", container, "cat", "/data/caddy/pki/authorities/local/root.crt",
-        ], text=True, capture_output=True)
+        ], check=False, text=True, capture_output=True)
         if not cert.returncode:
             break
     else:
@@ -104,7 +104,7 @@ def main() -> None:
         try:
             exercise(container)
         except Exception:
-            subprocess.run(["docker", "logs", container])
+            subprocess.run(["docker", "logs", container], check=False)
             raise
         finally:
             subprocess.run(["docker", "rm", "-f", container], check=True)

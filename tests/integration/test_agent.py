@@ -15,7 +15,7 @@ from guardian.agent.providers import Fake
 from guardian.agent.queue import claim, enqueue, finish
 from guardian.agent.schema import Decision, Unavailable
 from guardian.agent.tools import Dispatcher
-from guardian.agent.worker import investigate
+from guardian.agent.worker import consume, investigate
 from guardian.api import create_app
 from guardian.collectors import Neighbor, Probe
 from guardian.collectors.fixture import Fixtures
@@ -123,6 +123,22 @@ async def test_restart_lease_fence_and_no_overlap(store, settings):
     assert query(store, "SELECT status FROM jobs")[0] == "running"
     finish(store, second, now+82, None, None)
     assert query(store, "SELECT status FROM jobs")[0] == "completed"
+
+
+async def test_provider_bug_releases_lease_and_worker_continues(store, settings, caplog):
+    class ProviderBug(Exception):
+        pass
+
+    outage(store, settings)
+    with (
+        patch.object(Fake, "next", side_effect=ProviderBug("private detail")),
+        patch("guardian.agent.worker.asyncio.sleep", side_effect=[None, asyncio.CancelledError]),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await consume(store, settings)
+    assert query(store, "SELECT status,lease_until FROM jobs") == ("deferred", None)
+    assert query(store, "SELECT error_code FROM agent_runs") == ("investigation_error",)
+    assert "ProviderBug" in caplog.text and "private detail" not in caplog.text
 
 
 class Offline(Fake):
@@ -315,6 +331,7 @@ async def test_live_probe_policy_reuses_bounded_collector(store, scope):
 
 async def test_cloud_request_size_guard_never_sends_oversize(monkeypatch):
     from types import SimpleNamespace
+
     from guardian.agent.providers import OpenAIProvider
     from guardian.agent.schema import Denied
 

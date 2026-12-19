@@ -33,7 +33,9 @@ def store(tmp_path):
     engine.dispose()
 
 
-def client(engine, settings=Settings()):
+def client(engine, settings: Settings | None = None):
+    if settings is None:
+        settings = Settings()
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
                              base_url="http://localhost")
 

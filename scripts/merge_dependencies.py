@@ -78,15 +78,15 @@ def main() -> None:
         return
     files = json.loads(gh("api", f"{url}/files"))
     paths = {f["filename"] for f in files if f["status"] == "modified"}
+
+    def manifest(path: str, ref: str) -> str:
+        return gh("api", "-H", "Accept: application/vnd.github.raw+json",
+                  f"{prefix}/contents/{path}?ref={ref}")
+
     for path, lock in PAIRS.items():
         if paths != {path, lock}:
             continue
-
-        def manifest(ref: str) -> str:
-            return gh("api", "-H", "Accept: application/vnd.github.raw+json",
-                      f"{prefix}/contents/{path}?ref={ref}")
-
-        if eligible(path, manifest(pr["base"]["sha"]), manifest(sha)):
+        if eligible(path, manifest(path, pr["base"]["sha"]), manifest(path, sha)):
             # GitHub enforces required checks and the expected head atomically.
             result = json.loads(gh("api", "-X", "PUT", f"{url}/merge", "-f", f"sha={sha}",
                                    "-f", "merge_method=squash"))

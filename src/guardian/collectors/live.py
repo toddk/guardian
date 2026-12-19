@@ -58,12 +58,14 @@ async def resolve(scope: Live, host: str, source: str, timeout: float) -> list[I
 async def https(host: str, address: IPv4Address, source: str, timeout: float) -> None:
     # Connect to the checked literal. Preserve the original name for TLS and HTTP.
     transport = httpx.AsyncHTTPTransport(local_address=source, trust_env=False)
-    async with httpx.AsyncClient(transport=transport, timeout=timeout, trust_env=False,
-                                 follow_redirects=False) as client:
-        async with client.stream("HEAD", f"https://{address}/", headers={"Host": host},
-                                 extensions={"sni_hostname": host}) as response:
-            if response.status_code >= 400:
-                raise Failure(f"http_{response.status_code}")
+    async with (
+        httpx.AsyncClient(transport=transport, timeout=timeout, trust_env=False,
+                          follow_redirects=False) as client,
+        client.stream("HEAD", f"https://{address}/", headers={"Host": host},
+                      extensions={"sni_hostname": host}) as response,
+    ):
+        if response.status_code >= 400:
+            raise Failure(f"http_{response.status_code}")
 
 
 def classify(exc: Exception) -> str:

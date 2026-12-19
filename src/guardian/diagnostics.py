@@ -1,6 +1,7 @@
 """Time-aligned device troubleshooting using only local, recorded evidence."""
 from collections.abc import Sequence
 from datetime import datetime
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel
@@ -171,7 +172,7 @@ def assess(checks: list[Evidence], network: list[Evidence], peers: list[Evidence
     if ongoing:
         return "A network incident was still open despite the latest successful probes.", steps, limits, False
     prior = False
-    for newer, older in zip(checks, checks[1:]):
+    for newer, older in pairwise(checks):
         gap = (newer.timestamp - older.timestamp).total_seconds()
         if older.target != current.target or gap > max_gap:
             break

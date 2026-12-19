@@ -81,6 +81,21 @@ def test_bad_signature_never_runs_candidate(tmp_path, monkeypatch):
     assert not (tmp_path / "state.json").exists()
 
 
+@pytest.mark.parametrize("failure", [OSError("private detail"), None])
+def test_notification_failure_is_nonfatal_and_redacted(monkeypatch, capsys, failure):
+    monkeypatch.setenv("GUARDIAN_NTFY_URL", "https://example.org/private_topic")
+    monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "private_token")
+    connection = Mock()
+    connection.request.side_effect = failure
+    connection.getresponse.return_value.status = 503
+    monkeypatch.setattr(update.http.client, "HTTPSConnection", Mock(return_value=connection))
+    update.notify("deployed")
+    connection.close.assert_called_once()
+    captured = capsys.readouterr()
+    assert captured.out == "deployed\n"
+    assert captured.err == "ntfy notification failed\n"
+
+
 def test_no_secret_in_commands(monkeypatch):
     monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "dummy")
     runner = Mock(return_value="ok")

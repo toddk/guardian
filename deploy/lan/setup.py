@@ -129,14 +129,14 @@ def main() -> None:
         # Read only the public certificate via the unprivileged container.
         cert = subprocess.run([
             *COMPOSE, "exec", "-T", "proxy", "cat", "/data/caddy/pki/authorities/local/root.crt",
-        ], capture_output=True)
+        ], check=False, capture_output=True)
         if cert.returncode:
             continue
         pending.write_bytes(cert.stdout)
         check = subprocess.run([
             "curl", "--disable", "--noproxy", "*", "-s", "--max-time", "3", "--cacert", str(pending),
             "-o", "/dev/null", "-w", "%{http_code}", url + "/",
-        ], capture_output=True)
+        ], check=False, capture_output=True)
         if check.returncode:
             reason = f"curl exited with code {check.returncode} checking {url}."
         elif check.stdout != b"401":
@@ -147,7 +147,7 @@ def main() -> None:
             print(f"HTTPS login verified at {url} (user guardian). Public certificate: {public}")
             return
     subprocess.run([*COMPOSE, "stop"], check=True)
-    logs = subprocess.run([*COMPOSE, "logs", "--tail=30", "proxy"], capture_output=True)
+    logs = subprocess.run([*COMPOSE, "logs", "--tail=30", "proxy"], check=False, capture_output=True)
     if f"{address.ip}:{port}: bind: address already in use".encode() in logs.stdout:
         reason = port_conflict(address.ip, port)
     sys.exit(f"HTTPS login check failed. Proxy stopped. {reason} "

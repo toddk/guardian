@@ -174,7 +174,10 @@ class OpenAIProvider:
                     agent, json.dumps(context, separators=(",", ":")), max_turns=1,
                     run_config=agents.RunConfig(tracing_disabled=True),
                 )
-            except Exception:
+            except Denied:
+                raise
+            except (agents.AgentsException, openai.OpenAIError, httpx.HTTPError, OSError, ValueError):
+                # The SDK can wrap the request hook's denial in a transport exception.
                 if blocked:
                     raise Denied("token_limit") from None
                 raise Unavailable() from None

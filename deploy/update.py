@@ -34,8 +34,8 @@ def notify(message: str) -> None:
         with closing(http.client.HTTPSConnection(dest.hostname, dest.port, timeout=8)) as conn:
             conn.request("POST", dest.path, message.encode(), headers)
             if conn.getresponse().status // 100 != 2:
-                raise RuntimeError("notification failed")
-    except Exception:
+                raise http.client.HTTPException("notification failed")
+    except (ValueError, OSError, http.client.HTTPException):
         print("ntfy notification failed", file=sys.stderr)
 
 

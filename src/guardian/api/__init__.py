@@ -13,13 +13,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from guardian.config import Settings, load
-from guardian.engine import MIN_SAMPLES
-from guardian.storage import database
 from guardian.api.auth import admin_token
 from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
 from guardian.api.investigations import register_investigations
+from guardian.config import Settings, load
+from guardian.engine import MIN_SAMPLES
+from guardian.storage import database
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]

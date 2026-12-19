@@ -4,12 +4,15 @@ import time
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from guardian.agent.providers import Fake, OpenAIProvider, Provider
 from guardian.agent.queue import claim, finish
 from guardian.agent.schema import Denied, Unavailable
 from guardian.agent.tools import Dispatcher
 from guardian.config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 async def investigate(engine: Engine, settings: Settings, provider: Provider | None = None) -> bool:
@@ -56,8 +59,12 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
         error, retry = "timeout", True
     except (Unavailable, ImportError):
         error, retry = "provider_unavailable", True
-    except Exception:
+    except (OSError, RuntimeError, ValueError, SQLAlchemyError):
         error, retry = "investigation_error", True
+    except Exception:
+        # Release the lease before the worker reports an unexpected provider failure.
+        finish(engine, task, time.time(), "investigation_error", None, retry=True)
+        raise
     finish(engine, task, time.time(), error, outcome, retry)
     return True
 
@@ -66,6 +73,7 @@ async def consume(engine: Engine, settings: Settings) -> None:
     while True:
         try:
             await investigate(engine, settings)
-        except Exception as error:
-            logging.error("Investigation worker unavailable (%s)", type(error).__name__)
+        except Exception as error:  # noqa: BLE001
+            # A provider bug must never cancel the collector in our TaskGroup.
+            logger.error("Investigation worker unavailable (%s)", type(error).__name__)
         await asyncio.sleep(2)
