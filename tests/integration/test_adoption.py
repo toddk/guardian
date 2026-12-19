@@ -1,7 +1,9 @@
+import errno
+import fcntl
 import json
 import sqlite3
 from contextlib import closing
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from alembic import command
@@ -101,6 +103,81 @@ def host(tmp_path, source, monkeypatch):
 
     monkeypatch.setattr(update, "command", Mock(side_effect=docker))
     return deploy
+
+
+def test_update_refuses_running_clone_before_recording_release(host, monkeypatch):
+    monkeypatch.setenv("GUARDIAN_CLONE_PROJECT", "pi")
+    update.volume_users.return_value = IDS
+    with pytest.raises(RuntimeError, match="guardian-adopt.service"):
+        host.update()
+    update.volume_users.assert_called_once_with("pi_guardian-data")
+    host.candidate.assert_not_called()
+    host.compose.assert_not_called()
+    assert not host.file.exists()
+    # The same signed release is still eligible for the correct service.
+    update.volume_users.return_value = []
+    host.adopt_live("pi")
+    assert host.state["current"] == RELEASE
+
+
+def test_first_install_checks_loopback_before_deploying(host, monkeypatch):
+    probe = MagicMock()
+    monkeypatch.setattr(update.socket, "socket", Mock(return_value=probe))
+    bind = probe.__enter__.return_value.bind
+    bind.side_effect = OSError(errno.EADDRINUSE, "busy")
+    with pytest.raises(RuntimeError, match="127.0.0.1:8000"):
+        host.update()
+    bind.assert_called_once_with(("127.0.0.1", 8000))
+    host.candidate.assert_not_called()
+    assert not host.file.exists()
+    bind.side_effect = None
+    host.update()
+    assert host.state["current"] == RELEASE
+
+
+def test_adopt_after_older_updater_failed_first_install(host):
+    failed = dict(RELEASE, image="old-image", run=43)
+    (host.root / "backup-43").mkdir()
+    host.state.update(highest=43, pending={"release": failed, "snapshot": "backup-43"})
+    (host.data / "live.sqlite3").touch()
+    lock = host.data / "live.lock"
+    lock.touch()
+    host.recover()
+    host = update.Deployment(host.root, host.repo, host.mode)
+    assert host.state["highest"] == 43 and host.state["failed"] == "old-image"
+    host.candidate.side_effect = [None, RELEASE]
+    with pytest.raises(RuntimeError, match="new main run"):
+        host.adopt_live("guardian")
+    update.command.assert_not_called()
+    assert lock.exists()
+    host.adopt_live("guardian")
+    assert host.state["current"] == RELEASE and host.state["highest"] == 44
+    assert len(list(host.root.glob("failed-install-43-*.lock"))) == 1
+    assert (host.data / "live.sqlite3").is_file()
+
+
+@pytest.mark.parametrize("case", ["unknown", "busy", "content", "database", "symlink"])
+def test_adoption_preserves_unexpected_data_and_active_locks(host, case):
+    lock = host.data / "live.lock"
+    if case != "unknown":
+        host.state.update(failed="old-image", highest=43)
+    if case == "symlink":
+        lock.symlink_to(host.root / "other")
+        (host.root / "other").touch()
+    if case == "database":
+        (host.data / "live.sqlite3").touch()
+    with lock.open("a") as worker:
+        if case == "busy":
+            fcntl.flock(worker, fcntl.LOCK_EX)
+        if case == "content":
+            worker.write("keep")
+            worker.flush()
+        before = {p: p.read_bytes() for p in host.data.iterdir()}
+        with pytest.raises((RuntimeError, BlockingIOError)):
+            host.adopt_live("guardian")
+        assert before == {p: p.read_bytes() for p in host.data.iterdir()}
+    update.command.assert_not_called()
+    host.compose.assert_not_called()
 
 
 def test_successful_cutover(host):

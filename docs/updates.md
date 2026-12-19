@@ -186,6 +186,8 @@ that digest before running the image.
 **Only use this section for a new installation.** If Guardian is already
 running from a live clone, return to [Install the service on the Pi](signed-releases.md#install-the-service-on-the-pi).
 The one-time `guardian-adopt.service` moves the clone's history first.
+If you already ran the updater and saw `127.0.0.1:8000` in use, follow
+[the port conflict recovery steps](signed-releases.md#port-8000-already-allocated).
 
 ```sh
 cd ~/guardian

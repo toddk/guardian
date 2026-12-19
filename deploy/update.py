@@ -1,11 +1,14 @@
 """Host-side Guardian updater. Python 3.11+, no application imports."""
+import errno
 import fcntl
 import http.client
 import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -78,6 +81,25 @@ def live_clone(project: str) -> tuple[list[str], str]:
 def volume_users(volume: str) -> list[str]:
     return command("docker", "ps", "--quiet", "--no-trunc",
                    "--filter", f"volume={volume}").splitlines()
+
+
+def check_first_install(project: str) -> None:
+    """Refuse a second stack before starting a worker or recording a release."""
+    if volume_users(f"{project}_guardian-data"):
+        raise RuntimeError(
+            "Guardian clone volume in use. For a live migration leave the clone running "
+            "and start guardian-adopt.service first."
+        )
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", 8000))
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                raise
+            raise RuntimeError(
+                "127.0.0.1:8000 is in use. Check the port owner and use guardian-adopt.service "
+                "if it is a live Guardian clone."
+            ) from exc
 
 
 class Deployment:
@@ -245,16 +267,32 @@ class Deployment:
         self.save()
         self.recover()
 
+    def prepare_adoption_data(self) -> None:
+        """A failed first install can leave just the worker's empty lock file."""
+        if self.data.is_symlink():
+            raise RuntimeError("unsafe data path")
+        entries = list(self.data.iterdir())
+        if not entries:
+            return
+        lock = self.data / "live.lock"
+        if not self.state.get("failed") or entries != [lock] or not stat.S_ISREG(lock.lstat().st_mode):
+            raise RuntimeError("managed data directory must be empty")
+        with os.fdopen(os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            info = os.fstat(handle.fileno())
+            if info.st_size or info.st_nlink != 1 or not os.path.samestat(info, lock.lstat()):
+                raise RuntimeError("unexpected managed worker lock")
+            lock.rename(self.root / f"failed-install-{self.state['highest']}-{time.time_ns()}.lock")
+
     def adopt_live(self, project: str) -> None:
         """One-time cutover. Record recovery instructions before stopping either writer."""
         if self.mode != "live" or self.state["current"] or "pending" in self.state:
             raise RuntimeError("adoption requires an uninitialized live deployment")
-        if self.data.is_symlink() or any(self.data.iterdir()):
-            raise RuntimeError("managed data directory must be empty")
         containers, volume = live_clone(project)
         release = self.candidate()
         if not release:
-            raise RuntimeError("no eligible release")
+            raise RuntimeError("stable failed an earlier install. Publish a new main run before adoption.")
+        self.prepare_adoption_data()
         self.preflight(release)
         # A still-published 3.6 image may pass its smoke test but lack the importer.
         self.compose(release, "run", "--rm", "--no-deps", "migrate", "python", "-c",
@@ -292,6 +330,8 @@ class Deployment:
             return
         if self.state.get("needs_adoption"):
             raise RuntimeError("retry the clone migration before enabling updates")
+        if not self.state["current"]:
+            check_first_install(os.getenv("GUARDIAN_CLONE_PROJECT", "guardian"))
         release = self.candidate()
         if not release:
             return
