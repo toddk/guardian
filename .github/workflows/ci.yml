@@ -60,6 +60,19 @@ jobs:
           docker run --rm --platform linux/arm64 --read-only --network none --cap-drop ALL \
             --tmpfs /app/data:uid=10001,gid=10001 guardian:ci python -m guardian.smoke
           docker save guardian:ci -o /tmp/guardian.tar
+      - name: Rehearse transfer from a disposable read-only clone volume
+        shell: bash
+        run: |
+          set -euo pipefail
+          volume=$(docker volume create)
+          trap 'docker volume rm "$volume"' EXIT
+          run=(docker run --rm --platform linux/arm64 --read-only --network none --cap-drop ALL
+               --security-opt no-new-privileges --user 10001:10001)
+          "${run[@]}" --mount "type=volume,src=$volume,dst=/app/data" guardian:ci \
+            sh -ec 'python -m guardian.smoke && mv data/fixture.sqlite3 data/live.sqlite3'
+          "${run[@]}" --mount "type=volume,src=$volume,dst=/source,readonly,volume-nocopy" \
+            --tmpfs /app/data:uid=10001,gid=10001 guardian:ci \
+            sh -ec 'python -m guardian.transfer && test -s data/live.sqlite3'
       - name: Scan the ARM64 release candidate
         id: trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -133,6 +146,10 @@ jobs:
           skopeo --override-arch arm64 copy --digestfile digest docker-archive:guardian.tar "docker://$image:sha-$GITHUB_SHA"
           ref="$image@$(cat digest)"
           cosign sign --yes -a "run=$GITHUB_RUN_NUMBER" -a "revision=$GITHUB_SHA" "$ref"
+          cosign verify --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/ci.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            -a "run=$GITHUB_RUN_NUMBER" -a "revision=$GITHUB_SHA" "$ref" >/dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           skopeo --override-arch arm64 copy --preserve-digests "docker://$ref" "docker://$image:stable"
+          test "$(skopeo --override-arch arm64 inspect --no-tags --format '{{.Digest}}' "docker://$image:stable")" = "$(cat digest)"
           echo "Published $ref" >> "$GITHUB_STEP_SUMMARY"

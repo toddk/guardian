@@ -64,6 +64,13 @@ the publisher and digest, without guaranteeing the code is harmless. Protect
 workflow changes and administrator credentials. Keep public transparency log
 disclosure and optional ntfy traffic in mind before activation.
 
+During [adoption](signed-releases.md), the updater selects the running
+Compose project and checks its mounts and volume users before stopping
+it. The signed importer has read-only access to the old volume, no network
+and write access to the empty managed data directory. Both copies and any
+failed import contain private history. Do not run another deployment or
+alter the source volume during the move.
+
 The updater pins the verified digest and rejects older workflow runs once
 enrolled. Its state and snapshots are sensitive local files. A compromised
 host or lost state defeats those controls. See [recovery](updates.md).

@@ -58,6 +58,9 @@ back up and apply migration 003 before enabling the worker.
 
 ## Automated updates
 
+Already running Guardian from a Pi clone? [Publish a signed image and
+move your live history](docs/signed-releases.md) before enabling polling.
+
 [Set up GitHub and Pi delivery](docs/updates.md) for Dependabot, ARM64 releases,
 signature verification, offline checks and database rollback. The development
 Compose stack above is independent of the managed deployment. Production
