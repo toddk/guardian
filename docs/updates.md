@@ -183,6 +183,10 @@ that digest before running the image.
 
 ### Install and start once
 
+**Only use this section for a new installation.** If Guardian is already
+running from a live clone, return to [Install the service on the Pi](signed-releases.md#install-the-service-on-the-pi).
+The one-time `guardian-adopt.service` moves the clone's history first.
+
 ```sh
 cd ~/guardian
 sudo deploy/install.sh

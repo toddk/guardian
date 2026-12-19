@@ -74,18 +74,44 @@ sudo docker compose ls
 df -h /var/lib
 ```
 
-Confirm the checkout includes 3.7. Note the project that runs the API
+Note the project that runs the API
 and worker (normally `guardian`). The separate proxy is `guardian-lan`.
 Allow space for a second database, its SQLite journal, the new image and
 future backups. Stop if you already use a managed installation.
 
 Follow [Install the verification tools](updates.md#install-the-verification-tools)
 and [Check access to the signed image](updates.md#check-access-to-the-signed-image).
-Return here after `skopeo inspect` prints the digest. The installer copies
-the host tools without starting services.
+Return here after `skopeo inspect` prints the digest. Skip the new-install
+instructions that start `guardian-update.service`.
+
+### Install the service on the Pi
+
+The checkout contains the systemd unit `deploy/guardian-adopt.service`.
+The installer copies it to `/etc/systemd/system/guardian-adopt.service`
+along with the updater and timer. You don't need to create an INI file.
+You can repeat this step after editing `update.env`. The installer keeps
+that file and leaves your running clone alone.
 
 ```sh
-sudo deploy/install.sh
+cd ~/guardian
+ls -l deploy/guardian-adopt.service &&
+  sudo ./deploy/install.sh &&
+  sudo systemctl show guardian-adopt.service -p LoadState -p FragmentPath
+```
+
+Look for both lines below. If the command stops or shows `not-found`,
+follow [Service not found](#service-not-found) before continuing.
+
+```text
+LoadState=loaded
+FragmentPath=/etc/systemd/system/guardian-adopt.service
+```
+
+### Configure the move
+
+The only file you edit in this step is the updater settings file.
+
+```sh
 sudoedit /etc/guardian/update.env
 ```
 
@@ -102,7 +128,15 @@ If your clone uses `deploy/agent.yaml` for device edits or investigations,
 also set `GUARDIAN_AGENT_ENV=1` and keep both `/etc/guardian/api.env` and
 `/etc/guardian/worker.env` root-only. For private deployment alerts, enter
 the optional ntfy URL and token in the same root-only `update.env`.
-Never paste these files into a ticket or commit them.
+Save and exit the editor. To check just the non-secret settings, run
+
+```sh
+sudo grep -E '^GUARDIAN_(REPO|MODE|CLONE_PROJECT|AGENT_ENV)=' /etc/guardian/update.env
+sudo docker compose ls
+```
+
+Confirm the mode is `live` and the clone project matches the running API
+and worker. Never paste entire environment files into a ticket or commit them.
 
 ## 3. Move the live history once
 
@@ -146,6 +180,26 @@ stopped. Subsequent deployments take a fresh backup before migrating.
 The host updater and HTTPS proxy still require separate reviewed upgrades.
 
 ## If the move fails
+
+### Service not found
+
+If systemd reports `Unit guardian-adopt.service not found`, it hasn't
+started the move. Keep the original clone running and the timer off.
+
+1. **Missing from the checkout** — Run `git switch main` and
+   `git pull --ff-only` in `~/guardian` on the Pi. Stop on a Git error.
+   Check `git remote -v` locally if the unit is still missing.
+2. **Missing from `/etc/systemd/system/`** — Repeat
+   [Install the service on the Pi](#install-the-service-on-the-pi).
+   If the installer exits early, run `sudo sh -x ./deploy/install.sh`
+   to see which prerequisite failed. A file created by `sudoedit` alone
+   doesn't establish that installation succeeded.
+3. **Present on disk but missing from systemd** — Run
+   `sudo systemctl daemon-reload`, then
+   `sudo systemctl show guardian-adopt.service -p LoadState -p FragmentPath`.
+   Resume at [Configure the move](#configure-the-move) once loaded.
+
+### Migration failed or interrupted
 
 - **Before the original containers stop**, resolve the reported project,
   credentials, registry, configuration or verification issue. The default
