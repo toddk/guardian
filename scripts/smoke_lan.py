@@ -86,6 +86,11 @@ def exercise(container: str) -> None:
     assert request(path, {**headers, "Origin": "https://other.example"}, method="PATCH") == 403
     assert request(ACTION, headers, method="PATCH") == 403
     assert request(path, headers, method="PATCH") == 200
+    assert request("/api/v1/services", LOGIN, method="POST") == 403
+    assert request("/api/v1/services", headers, method="POST") == 202
+    assert request("/api/v1/services/1", headers, method="PATCH") == 200
+    assert request("/api/v1/services/1/remove", headers, method="POST") == 202
+    assert request("/api/v1/services/1/history", headers, method="POST") == 403
 
 
 def main() -> None:

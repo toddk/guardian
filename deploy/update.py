@@ -59,6 +59,7 @@ def verify_snapshot(path: Path, expected: str | None = None) -> None:
             "002": ("network_events", "incidents", "rule_state", "baselines", "hourly_metrics"),
             "003": ("jobs", "agent_runs", "tool_executions"),
             "004": ("device_changes", "device_checks"),
+            "005": ("services", "service_devices", "service_checks", "service_changes"),
         }
         revisions = db.execute("SELECT version_num FROM alembic_version").fetchall()
         if len(revisions) != 1 or revisions[0][0] not in tables:

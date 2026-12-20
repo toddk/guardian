@@ -44,6 +44,13 @@ dependencies, host routing and operating system.
   with the separately supplied management bearer token before forwarding
   to loopback. The API checks the token and records manual jobs and device edits. The shared
   login cannot identify individual users. Keep request header logging off.
+- **Service destinations.** Authenticated operators may authorize additional
+  public hostnames for [service monitoring](services.md). The worker binds
+  the configured source address, rejects mixed or private answers, pins the
+  selected address and uses fixed HTTPS methods and paths. Feed titles are
+  untrusted display text. Protect backups containing these authorizations.
+  HTTPS management also permits service creation, replacement and removal
+  through the specific proxy routes.
 - **Resource and availability risk.** Bounded concurrency, timeouts, retries,
   query limits and a single scheduler limit load. Watch disk usage as the database and
   backups grow. Household traffic never depends on Guardian.

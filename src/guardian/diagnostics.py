@@ -16,6 +16,7 @@ class EvidenceUnavailable(LookupError):
 
 class Evidence(BaseModel):
     source: str
+    service_id: int | None = None
     record_id: int | None = None
     timestamp: datetime
     target: str
@@ -274,12 +275,28 @@ def diagnose(db: Connection, config: Settings, device_id: int, now: float,
     }) for r in changes]
     network = network_samples(db, config, device.interface, at)
     incidents = related(db, device_id, device.interface, at)
+    services = [Evidence.model_validate({
+        "source": "service", "service_id": r.service_id, "record_id": r.id, "timestamp": r.checked,
+        "target": f"{r.name} · {r.source}", "probe_type": "service", "status": r.status,
+    }) for r in db.execute(text("""
+        SELECT c.*,json_extract(s.config,'$.name') AS name FROM service_devices d
+        JOIN services s ON s.id=d.service_id JOIN service_checks c ON c.service_id=s.id
+        WHERE d.device_id=:device AND s.changed<=:at AND c.id IN (
+            SELECT max(id) FROM service_checks WHERE service_id=s.id
+            AND checked BETWEEN :at-json_extract(s.config,'$.minutes')*120-60 AND :at
+            GROUP BY source
+        ) ORDER BY c.checked DESC LIMIT 8
+    """), {"device": device_id, "at": at})]
     summary, steps, limits, medium = assess(
         checks, network, peers, incidents, bool(addresses), max_gap, unavailable
     )
+    if any(s.status in ("degraded", "partial_outage", "major_outage") for s in services):
+        steps.insert(0, "A linked service reported disruption. Check the affected features and "
+                     "timing before changing your network.")
+        limits.append("A provider incident can coexist with a local issue.")
     return Report.model_validate({
         "device_id": device_id, "check_id": checks[0].record_id if checks else None,
         "compared_at": at, "summary": summary, "confidence": "medium" if medium else "low",
         "next_steps": steps, "limitations": limits,
-        "evidence": [*checks, *network, *peers, *addresses, *incidents],
+        "evidence": [*checks, *network, *peers, *addresses, *incidents, *services],
     })

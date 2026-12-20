@@ -379,6 +379,28 @@ footer span {
 .inventory .error { color: #914009; }
 .inventory .error:empty { display: none; }
 .diagnostics { margin: 16px 0; }
+.services { margin-bottom: 18px; overflow-wrap: anywhere; }
+.services article { border-top: 1px solid #dce6e8; margin: 14px 0; }
+.services .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px,100%),1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.services form { padding: 15px; margin-top: 12px; background: #f2f6f7; border-radius: 10px; }
+.services form h3 { margin: 0 0 5px; }
+.services label, .services summary { display: block; font-size: 14px; margin: 6px 0; }
+.services summary { cursor: pointer; color: #096052; display: list-item; }
+.services .links { max-height: 190px; overflow-y: auto; }
+.services input:not([type=checkbox]), .services select {
+  padding: 9px; max-width: 100%; border: 1px solid #a3b9bf; border-radius: 8px;
+}
+.services .fields input, .services select { display: block; margin-top: 4px; width: 100%; }
+.services form .row { justify-content: flex-start; margin-top: 12px; }
+.services button[aria-pressed=true], .services form button:first-of-type { background: #096052; color: white; }
+.services .comparison > div { padding: 7px 0; border-bottom: 1px solid #dce6e8; }
+.services [role=alert], .services #remove-service { color: #914009; }
+.services .assessment:not(:empty) { background: #fff5df; padding: 10px; border-radius: 8px; }
 .diagnostics label { font-size: 13px; }
 .diagnostics select { display: inline-block; margin: 0; }
 .comparison {

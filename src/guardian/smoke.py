@@ -50,6 +50,9 @@ async def offline(directory: Path) -> None:
     transport = httpx.ASGITransport(app=create_app(settings, engine))
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as api:
         await check(api, "fixture", 0)
+        services = await api.get("/api/v1/services")
+        if services.status_code != 200 or services.json() != []:
+            raise RuntimeError("unexpected default service monitors")
         if len((await api.get("/api/v1/devices")).json()) != 4:
             raise RuntimeError("fixture inventory failed")
         detail = (await api.get("/api/v1/devices/1")).json()
