@@ -11,6 +11,7 @@ import {
   type Device,
 } from "./data.ts";
 import { Inventory } from "./Inventory.tsx";
+import { Services } from "./Services.tsx";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
 
@@ -218,6 +219,7 @@ function App() {
             )}
           </section>
         </div>
+        <Services data={data} />
         <Incidents data={data} />
         <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
         <footer>

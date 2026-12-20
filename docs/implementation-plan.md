@@ -128,6 +128,17 @@ release and Docker operations. No live probes, real alerts or Pi changes
 are involved. Install the updated host updater separately from the signed
 image to use the new maintenance commands.
 
+## 4.5. External service monitoring
+
+- [x] Add migration 005, authenticated service management, device links and edit history.
+- [x] Collect bounded DNS and HTTPS checks and read Statuspage, RSS, Atom and optional IsDown reports.
+- [x] Separate service incidents, recovery and tab alerts from network health.
+- [x] Compare linked checks with device evidence and add bounded investigator reads.
+- [x] Test fixture persistence, provider failures and mocked network boundaries.
+- [ ] Verify the updated host updater, proxy, browser alerts and authorized live destinations on the Pi.
+
+[Configuration and upgrade](services.md)
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

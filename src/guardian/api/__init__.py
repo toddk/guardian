@@ -19,6 +19,7 @@ from guardian.api.auth import admin_token
 from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
 from guardian.api.investigations import register_investigations
+from guardian.api.services import register_services
 from guardian.config import Settings, load
 from guardian.engine import MIN_SAMPLES
 from guardian.storage import database
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     token = admin_token()
     register_devices(app, store, config, token)
+    register_services(app, store, config, token)
     register_history(app, store)
     register_investigations(app, store, config)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -132,11 +134,12 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "004":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "005":
                 raise HTTPException(503, "migration_required")
             for table in ("devices", "device_observations", "device_checks", "device_changes",
                           "probe_results", "network_events", "incidents", "baselines",
-                          "hourly_metrics", "rule_state",
+                          "hourly_metrics", "rule_state", "services", "service_devices",
+                          "service_checks", "service_changes",
                           "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         jobs = freshness()

@@ -113,6 +113,27 @@ export function investigationPending(status: string) {
   return ["queued", "running", "deferred"].includes(status);
 }
 
+export function serviceAssessment(readings: {source: string; status: string}[], data: Overview) {
+  const website = readings.find(r => r.source === "website");
+  const report = readings.find(r => r.source !== "website");
+  const healthy = ["gateway", "external"].every(job => data.collectors.some(c =>
+    c.job === job && !c.stale && c.status === "ok")) &&
+    ["gateway", "dns", "https"].every(kind => data.probes.some(p => p.probe_type === kind)) &&
+    data.probes.every(p => p.status === "ok");
+  if (report && ["degraded", "partial_outage", "major_outage"].includes(report.status)) {
+    return healthy
+      ? "A disruption is reported. Current network checks look healthy. Check the affected features before troubleshooting at home."
+      : "A disruption is reported. A local issue is also possible. Review the latest network checks.";
+  }
+  if (report?.status === "maintenance") return "Maintenance reported. Check which features are affected.";
+  if (website?.status === "failed") return healthy
+    ? "Website check failed while other checks look healthy. The cause is unconfirmed."
+    : "Website check failed. Check local connectivity before drawing conclusions.";
+  if (readings.some(r => r.status === "stale")) return "Checks delayed. Current service health is uncertain.";
+  if (report?.status === "unknown") return "No confirmed provider status.";
+  return "";
+}
+
 export function managementHeaders(protocol: string, token: string) {
   // On the LAN, the browser uses Authorization for the HTTPS proxy login.
   const name = protocol === "https:" ? "X-Guardian-Authorization" : "Authorization";

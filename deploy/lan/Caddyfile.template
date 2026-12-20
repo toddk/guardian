@@ -23,11 +23,11 @@
 	}
 	@invalidAction {
 		method POST
-		not path_regexp ^/api/v1/(incidents|devices)/[0-9]+/investigate$
+		not path_regexp ^/api/v1/((incidents|devices)/[0-9]+/investigate|services(/[0-9]+/remove)?)$
 	}
 	@invalidEdit {
 		method PATCH
-		not path_regexp ^/api/v1/devices/[0-9]+$
+		not path_regexp ^/api/v1/(devices|services)/[0-9]+$
 	}
 	route {
 		respond @outside 403

@@ -29,6 +29,13 @@ The UI polls every five seconds. Expect another gateway sample in about 30
 seconds and a new guest device after about five minutes. Stop with
 `docker compose down`. The named volume persists. The default Compose file runs fixtures only.
 
+## Monitored services
+
+[Set up service monitoring](docs/services.md) to compare website access
+with published outages, review history and link services to devices.
+Adding services requires the management token. Upgrade the managed host
+updater before migration 005 and refresh the LAN proxy for HTTPS edits.
+
 ## Device inventory
 
 [Upgrade a Pi and configure discovery](docs/device-inventory.md) before

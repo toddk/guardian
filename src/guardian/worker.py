@@ -15,6 +15,7 @@ from guardian.config import Settings, load
 from guardian.storage import database, persist
 from guardian.storage.devices import watches
 from guardian.storage.retention import expire
+from guardian.storage.services import poll
 
 logger = logging.getLogger(__name__)
 
@@ -34,16 +35,23 @@ async def run_once(engine: Engine, collector: Collector, job: str,
     return not failed
 
 
-async def schedule(settings: Settings, engine: Engine, collector: Collector) -> None:
+async def schedule(settings: Settings, engine: Engine, collector: Collector,
+                   tasks: asyncio.TaskGroup | None = None) -> None:
     intervals = settings.intervals
     if settings.live and not settings.live.discovery:
         del intervals["inventory"]
     due = dict.fromkeys(intervals, 0.0)
     failures = dict.fromkeys(intervals, 0)
     maintenance_due = 0.0
+    service_due = 0.0 if tasks else float("inf")
+    active: asyncio.Task[None] | None = None
     while True:
         job = min(due, key=due.__getitem__)
-        await asyncio.sleep(max(0.0, min(due[job], maintenance_due) - time.monotonic()))
+        await asyncio.sleep(max(0.0, min(due[job], maintenance_due, service_due) - time.monotonic()))
+        if tasks and time.monotonic() >= service_due:
+            if active is None or active.done():
+                active = tasks.create_task(poll(engine, settings))
+            service_due = time.monotonic() + 5
         if time.monotonic() >= maintenance_due:
             expire(engine, settings, time.time())
             maintenance_due = time.monotonic() + 3600
@@ -57,7 +65,7 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector) -> 
 
 async def serve(settings: Settings, engine: Engine, collector: Collector) -> None:
     async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(schedule(settings, engine, collector))
+        tasks.create_task(schedule(settings, engine, collector, tasks))
         if settings.agent_provider != "disabled":
             tasks.create_task(consume(engine, settings))
 

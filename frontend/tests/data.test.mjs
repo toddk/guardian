@@ -1,5 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { serviceAssessment } from "../src/data.ts";
+
+test("service disruptions and local health remain independent", () => {
+  const data = {
+    collectors: ["gateway", "external"].map(job => ({ job, stale: false, status: "ok" })),
+    probes: ["gateway", "dns", "https"].map(probe_type => ({ probe_type, status: "ok" })),
+  };
+  const status = [{ source: "website", status: "reachable" },
+    { source: "statuspage", status: "partial_outage" }];
+  assert.match(serviceAssessment(status, data), /network checks look healthy/);
+  data.collectors[0].stale = true;
+  assert.match(serviceAssessment(status, data), /local issue is also possible/);
+  status[1].status = "unknown";
+  assert.match(serviceAssessment(status, data), /No confirmed/);
+  status[1].status = "stale";
+  assert.match(serviceAssessment(status, data), /uncertain/);
+});
 import { availability, buildLabel, evidenceStatus, managementHeaders, baseline, series, summary, investigationHeaders, investigationPending } from "../src/data.ts";
 
 test("header follows the API build across deployments and older releases", () => {

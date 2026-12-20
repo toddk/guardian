@@ -14,16 +14,19 @@ from guardian.collectors import linux
 from guardian.collectors.live import LiveCollector, resolve
 from guardian.config import Settings
 from guardian.diagnostics import EvidenceUnavailable, diagnose
+from guardian.services import Reading
 
 Record = dict[str, Any]
 TOOLS = ("get_device_inventory", "get_device_history", "get_recent_events",
          "get_network_baseline", "get_probe_history", "test_connectivity",
-         "resolve_dns", "record_findings")
+         "resolve_dns", "record_findings", "get_monitored_services", "get_device_services",
+         "get_service_status", "get_service_history", "get_service_incidents")
+SERVICE_TOOLS = ("get_service_status", "get_service_history", "get_service_incidents")
 ACTIVE = ("test_connectivity", "resolve_dns")
 ERRORS = {"timeout", "nxdomain", "servfail", "refused", "tls", "dns_failed", "blocked_address",
           "network_error", "resolver_error", "ping_unavailable", "ping_start_failed",
           "ping_missing", "ping_exec_denied"}
-KINDS = {"gateway", "external", "dns", "https", "new_device", "device_reachability",
+KINDS = {"gateway", "external", "dns", "https", "new_device", "device_reachability", "service",
          "latency", "stale_collector", "device_review", "peer", "address_change"}
 
 
@@ -41,6 +44,7 @@ class Dispatcher:
         self.calls = 0
         self.refs: set[str] = set()
         self.devices: set[int] = set()
+        self.services: dict[str, int] = {}
         self.results: list[Record] = []
         scope = config.live
         hosts = scope.allowed_hosts if scope else ("north.example", "south.example")
@@ -88,13 +92,21 @@ class Dispatcher:
         alias = self.aliases.setdefault(target, f"other-{len(self.aliases)}")
         protocol = raw.get("probe_type")
         item: Record = {"target": alias, "kind": protocol if protocol in KINDS else "observation"}
+        if protocol == "service" and isinstance(raw.get("service_id"), int):
+            service_alias = f"service-{raw['service_id']}"
+            self.services[service_alias] = raw["service_id"]
+            item["target"] = service_alias
+            if raw.get("source") in ("website", "statuspage", "isdown", "rss", "atom"):
+                item["source"] = raw["source"]
         if raw.get("source") == "address_change":
             item["kind"] = "address_change"
         if raw.get("source") == "incident" and raw.get("related_type") in KINDS:
             item["kind"] = "incident"
             item["incident_type"] = raw["related_type"]
         if raw.get("status") in {"ok", "error", "skipped", "observed", "stale", "completed",
-                                  "unknown", "missing", "open", "recovered"}:
+                                  "unknown", "missing", "open", "recovered", "operational",
+                                  "partial_outage", "major_outage", "maintenance", "reachable",
+                                  "degraded", "failed"}:
             item["status"] = raw["status"]
         if raw.get("error_code"):
             item["error"] = safe_error(raw["error_code"])
@@ -125,9 +137,12 @@ class Dispatcher:
                 raise Denied("target_denied")
             if tool == "resolve_dns" and decision.target == "gateway":
                 raise Denied("target_denied")
+        elif tool in SERVICE_TOOLS:
+            if decision.target not in self.services:
+                raise Denied("service_denied")
         elif decision.target is not None:
             raise Denied("invalid_arguments")
-        if tool == "get_device_history":
+        if tool in ("get_device_history", "get_device_services"):
             if decision.device_id not in self.devices:
                 raise Denied("device_denied")
         elif decision.device_id is not None:
@@ -148,6 +163,45 @@ class Dispatcher:
     def history(self, decision: Decision) -> list[Record]:
         now = time.time()
         with self.engine.connect() as db:
+            if decision.tool in ("get_monitored_services", "get_device_services"):
+                ids = db.scalars(text("""
+                    SELECT id FROM services WHERE :device IS NULL OR id IN (
+                        SELECT service_id FROM service_devices WHERE device_id=:device
+                    ) ORDER BY id LIMIT 20
+                """), {"device": decision.device_id})
+                result_services = []
+                for sid in ids:
+                    alias = f"service-{sid}"
+                    self.services[alias] = sid
+                    result_services.append({"target": alias})
+                return result_services
+            if decision.tool in SERVICE_TOOLS:
+                alias = decision.target or ""
+                sid = self.services[alias]
+                if decision.tool == "get_service_incidents":
+                    return [{"target": alias, "status": r.state,
+                             "minutes_ago": int((now-r.updated_at)/60)}
+                            for r in db.execute(text("""
+                                SELECT state,updated_at FROM incidents WHERE dedupe_key LIKE :key
+                                AND state IN ('open','recovered') ORDER BY updated_at DESC LIMIT 10
+                            """), {"key": f"service:{sid}:%"})]
+                rows_service = db.execute(text("""
+                    SELECT c.*,json_extract(s.config,'$.minutes') AS minutes FROM service_checks c
+                    JOIN services s ON s.id=c.service_id WHERE c.service_id=:id
+                    AND ((:latest AND c.id IN (SELECT max(id) FROM service_checks
+                        WHERE service_id=:id GROUP BY source)) OR (NOT :latest AND checked>=:since))
+                    ORDER BY checked DESC LIMIT 12
+                """), {"id": sid, "since": now-86400,
+                       "latest": decision.tool == "get_service_status"}).mappings()
+                reports = []
+                for reading in rows_service:
+                    item = Reading.model_validate(reading)
+                    age = now-reading["checked"]
+                    stale = decision.tool == "get_service_status" and age > reading["minutes"]*120+60
+                    reports.append({"target": alias, "source": item.source,
+                                    "status": "stale" if stale else item.status,
+                                    "minutes_ago": int(age/60)})
+                return reports
             if decision.tool == "get_device_inventory":
                 rows = db.execute(text("""
                     SELECT id,last_seen FROM devices ORDER BY last_seen DESC LIMIT 10

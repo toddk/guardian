@@ -48,6 +48,7 @@ function Comparison({ device, check }: { device: Device; check?: Check }) {
         {peers.length > 0 && <> {peers.filter(s => s.status === "ok").length} of {peers.length} other monitored devices replied in the same round.</>}
       </p>}
       <h4>What to check next</h4>
+      <Evidence title="Linked services at this time" samples={samples("service")} />
       <ol>{result.next_steps.map(step => <li key={step}>{step}</li>)}</ol>
       {result.limitations.map(note => <small key={note}>{note}</small>)}
       <details open>

@@ -37,6 +37,10 @@ For [manual device reviews](device-troubleshooting.md), rerun the installer
 after updating to allow the device investigation POST route. The local
 report uses existing read access.
 
+For [service monitoring](services.md), rerun the installer to enable the
+authenticated create, edit and remove routes. Existing device and
+investigation permissions remain separate.
+
 If you use **manual investigations**, deploy this revision of the dashboard
 before using that button over HTTPS. For a clone, use the
 [update procedure](pi-setup.md#7-check-and-operate-guardian) with your usual
