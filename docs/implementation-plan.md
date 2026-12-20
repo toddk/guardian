@@ -150,6 +150,15 @@ image to use the new maintenance commands.
 
 [Administrator setup and upgrade](administration.md)
 
+## 4.7. Single login and Settings dialog
+
+- [x] Require a session before loading dashboard data, including through SSH.
+- [x] Keep local enrollment, recovery, session expiry and password changes.
+- [x] Replace the proxy password with Guardian session checks, preserve the configured port and check API compatibility before installation.
+- [x] Open Settings in a modal with keyboard dismissal and focus restoration.
+- [x] Check protected reads, offline release validation and proxy behavior with fixtures.
+- [ ] Verify the signed update and proxy refresh on the owner's Pi.
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

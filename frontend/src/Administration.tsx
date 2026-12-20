@@ -1,12 +1,7 @@
-import { createContext, useContext, useEffect, useState, type FormEvent } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { buildLabel, managementHeaders, read, stamp, type Overview } from "./data.ts";
 
-export const SignedIn = createContext(false);
-
-export function ManagementToken() {
-  return useContext(SignedIn) ? null : <input name="token" type="password" autoComplete="off"
-    aria-label="Management token" placeholder="Management token" required />;
-}
+export type Access = Pick<Overview, "enrolled" | "signed_in">;
 
 type Values = Record<string, string | number | boolean | string[]>;
 type Panel = {
@@ -35,7 +30,7 @@ const errors: Record<string, string> = {
 async function send(action: string, body: object) {
   const response = await fetch("/api/v1/admin/" + action, {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
-    headers: { ...managementHeaders(location.protocol, ""), "Content-Type": "application/json" },
+    headers: { ...managementHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (response.ok) return;
@@ -45,7 +40,7 @@ async function send(action: string, body: object) {
     : "Could not save. Check the entries and try again."));
 }
 
-function Credentials({ data, refresh }: { data: Overview; refresh: () => void }) {
+export function Credentials({ data, refresh }: { data: Access; refresh: () => void }) {
   const [recover, reset] = useState(false);
   const [message, report] = useState("");
   const [busy, saving] = useState(false);
@@ -78,7 +73,7 @@ function Credentials({ data, refresh }: { data: Overview; refresh: () => void })
     {enroll && <>
       <p>Prove ownership once from a private terminal on the Pi. For the standard managed installation, run</p>
       <code>sudo docker exec -it guardian-managed-api-1 python -m guardian.enroll{recover ? " --recover" : ""}</code>
-      <small>Native install? Run python -m guardian.enroll{recover ? " --recover" : ""} with the API configuration.
+      <small>Native install? Run PYTHONPATH=src uv run python -m guardian.enroll{recover ? " --recover" : ""} with the API configuration.
         {!data.enrolled && " You can also use an existing management token."}</small>
       <label>One-time code<input name="code" type="password" autoComplete="one-time-code" required /></label>
     </>}
@@ -89,7 +84,7 @@ function Credentials({ data, refresh }: { data: Overview; refresh: () => void })
       autoComplete="new-password" required minLength={15} maxLength={128} /></label>}
     {action !== "login" && <>
       <label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" required /></label>
-      <small>Use 15–128 characters. Keep this separate from the HTTPS dashboard password.</small>
+      <small>Use 15–128 characters. Save this password for Guardian.</small>
     </>}
     <button className="primary" disabled={busy}>{title}</button>
     {data.enrolled && !data.signed_in && <button type="button" onClick={() => { reset(!recover); report(""); }}>
@@ -101,7 +96,9 @@ function Credentials({ data, refresh }: { data: Overview; refresh: () => void })
 const groups = ["General", "Monitoring", "Devices", "Notifications", "Investigations", "Storage", "Security", "System"];
 const bytes = (n: number) => n >= 2**30 ? (n/2**30).toFixed(1) + " GiB" : (n/2**20).toFixed(1) + " MiB";
 
-function Preferences({ data, refresh }: { data: Overview; refresh: () => void }) {
+type SettingsProps = { data: Overview; refresh: () => void; close: () => void };
+
+function Preferences({ data, refresh, close }: SettingsProps) {
   const [panel, load] = useState<Panel>();
   const [tab, select] = useState(groups[0]);
   const [message, report] = useState("");
@@ -164,8 +161,8 @@ function Preferences({ data, refresh }: { data: Overview; refresh: () => void })
     <nav aria-label="Settings sections">
       {groups.map(group => <button key={group} disabled={busy} aria-pressed={tab === group}
         onClick={() => { select(group); report(""); }}>{group}</button>)}
-      <a href="#services">Manage services ↓</a>
-      <a href="#devices">Manage devices ↓</a>
+      <a href="#services" onClick={close}>Manage services ↓</a>
+      <a href="#devices" onClick={close}>Manage devices ↓</a>
     </nav>
     <div>
       {tab === "Security" ? <Credentials data={data} refresh={refresh} /> :
@@ -246,18 +243,36 @@ function Preferences({ data, refresh }: { data: Overview; refresh: () => void })
   </div>;
 }
 
-export function Administration({ data, refresh }: { data: Overview; refresh: () => void }) {
+export function Administration({ data, refresh, close, signOut }: SettingsProps & { signOut: () => void }) {
   const [error, report] = useState("");
-  return <section className="administration">
-    <div className="row">
-      <h2>{data.signed_in ? "Settings" : "Administrator access"}</h2>
-      {data.signed_in && <button onClick={async () => {
-        try { await send("logout", {}); refresh(); }
-        catch { report("Sign out failed. Please retry."); }
-      }}>Sign out</button>}
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    const trigger = document.activeElement;
+    element.showModal();
+    element.querySelector<HTMLButtonElement>("[data-close]")?.focus();
+    return () => {
+      element.close();
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={dialog} className="administration" aria-labelledby="settings-title"
+    onCancel={close} onClick={event => {
+      if (event.target === dialog.current) close();
+    }}>
+    <div className="settings-content">
+      <div className="row">
+        <h2 id="settings-title">Settings</h2>
+        <div className="row">
+          <button onClick={async () => {
+            try { await send("logout", {}); signOut(); }
+            catch { report("Sign out failed. Please retry."); }
+          }}>Sign out</button>
+          <button data-close aria-label="Close settings" onClick={close}>Close</button>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <Preferences data={data} refresh={refresh} close={close} />
     </div>
-    {error && <p role="alert">{error}</p>}
-    {data.signed_in ? <Preferences data={data} refresh={refresh} /> :
-      <Credentials data={data} refresh={refresh} />}
-  </section>;
+  </dialog>;
 }

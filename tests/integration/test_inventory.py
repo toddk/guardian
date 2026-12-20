@@ -6,6 +6,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from dashboard import DashboardTransport
 from sqlalchemy import text
 
 from guardian.api import create_app
@@ -36,7 +37,7 @@ def store(tmp_path):
 def client(engine, settings: Settings | None = None):
     if settings is None:
         settings = Settings()
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
+    return httpx.AsyncClient(transport=DashboardTransport(app=create_app(settings, engine)),
                              base_url="http://localhost")
 
 

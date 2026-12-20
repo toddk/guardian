@@ -5,6 +5,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from dashboard import DashboardTransport
 from sqlalchemy import text
 
 from guardian.api import create_app
@@ -163,7 +164,7 @@ async def test_feed_api_and_retention(store):
     cfg = Settings(raw_days=1, hourly_days=2, incident_days=3)
     for i, p in enumerate([gateway("timeout")]*3 + [gateway(ms=5), gateway(ms=15)]):
         persist(store, "gateway", now+i, [p])
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(cfg, store)),
+    async with httpx.AsyncClient(transport=DashboardTransport(app=create_app(cfg, store)),
                                  base_url="http://localhost/api/v1/") as api:
         summary = (await api.get("overview")).json()
         assert summary["open_incidents"] == 0 and summary["incident_count"] == 1
@@ -260,7 +261,7 @@ async def test_scheduled_outage_demo(store):
     elapsed = 0.0
     start = time.time()
     transitions = []
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(cfg, store)),
+    async with httpx.AsyncClient(transport=DashboardTransport(app=create_app(cfg, store)),
                                  base_url="http://localhost/api/v1/") as api:
         async def advance(delay):
             nonlocal elapsed

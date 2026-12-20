@@ -101,6 +101,7 @@ async def test_preferences_restart(store, monkeypatch):
         async with client(app) as restarted:
             restarted.cookies.update(api.cookies)
             assert (await restarted.get(PANEL)).status_code == 401
+            assert (await restarted.get("/api/v1/overview")).status_code == 401
             assert (await enroll(restarted, token)).status_code == 401
             login = await restarted.post(ADMIN+"login", json={"password": PASSWORD})
             assert login.status_code == 204
@@ -111,6 +112,8 @@ async def test_preferences_restart(store, monkeypatch):
             sessions = app.state.sessions.sessions
             key, (_, salt) = next(iter(sessions.items()))
             sessions[key] = (0, salt)
+            assert (await restarted.get("/api/v1/devices")).status_code == 401
+            assert (await restarted.get(ADMIN+"verify")).status_code == 401
             assert (await restarted.get(PANEL)).status_code == 401
 
 
@@ -177,3 +180,24 @@ def test_status_export(tmp_path):
     host.save()
     assert deployment(path).run == 77
     assert "private" not in path.read_text()
+
+
+@pytest.mark.anyio
+async def test_private_dashboard_and_proxy_guard(store):
+    app = create_app(Settings(), store)
+    async with client(app) as api:
+        status = ADMIN+"session"
+        assert (await api.get(status)).json() == {"enrolled": False, "signed_in": False}
+        for route in app.routes:
+            if route.path.startswith("/api/") and "GET" in route.methods and route.path != status:
+                response = await api.get(route.path)
+                assert response.status_code == 401, route.path
+        assert (await api.get("/openapi.json")).status_code == 404
+        assert (await enroll(api, issue(store))).status_code == 204
+        assert (await api.get(status)).json() == {"enrolled": True, "signed_in": True}
+        assert (await api.get(ADMIN+"verify")).status_code == 204
+        result = await api.get("/api/v1/devices")
+        assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+        assert (await api.post(ADMIN+"logout")).status_code == 204
+        assert (await api.get(ADMIN+"verify")).status_code == 401
+        assert (await api.get("/api/v1/overview")).status_code == 401

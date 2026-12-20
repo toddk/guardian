@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { investigationHeaders, investigationPending, read, stamp } from "./data.ts";
-import { ManagementToken } from "./Administration.tsx";
 import { answer, questions, type AuditedTool } from "./questions.ts";
 
 type Attempt = {
@@ -136,7 +135,6 @@ export function Investigations(props: Subject) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const token = new FormData(form).get("token") ?? "";
     form.reset();
     setMessage("");
     setSending(true);
@@ -144,7 +142,7 @@ export function Investigations(props: Subject) {
       const query = forDevice ? "?check_id=" + checkId : "";
       const response = await fetch("/api/v1/" + path + "/investigate" + query, {
         method: "POST",
-        headers: investigationHeaders(location.protocol, String(token), crypto.randomUUID()),
+        headers: investigationHeaders(crypto.randomUUID()),
         redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
@@ -155,10 +153,10 @@ export function Investigations(props: Subject) {
         setMessage("Investigation requested.");
       } else {
         if (response.status === 429) setMessage("Wait a minute before requesting another run.");
-        else if (response.status === 403 && forDevice) setMessage("Check the management token and update the LAN proxy to allow device reviews.");
+        else if (response.status === 403 && forDevice) setMessage("Update the LAN proxy to allow device reviews.");
         else if (response.status === 404 && forDevice) setMessage("This reading is no longer available. Refresh the local report.");
         else if (response.status === 409) setMessage("An investigation is already active.");
-        else setMessage("Request denied. Check the management token and server settings.");
+        else setMessage("Request denied. Check the server settings.");
       }
     } catch {
       setMessage("Could not confirm the request. Check the job list before retrying.");
@@ -183,7 +181,6 @@ export function Investigations(props: Subject) {
       )}
       {history.manual_enabled && offset === 0 && !busy && (!forDevice || checkId) && (
         <form className="row" onSubmit={submit}>
-          <ManagementToken />
           <button disabled={sending}>{sending ? "Requesting…" : forDevice ? "Request review" : "Investigate"}</button>
         </form>
       )}

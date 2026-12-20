@@ -22,7 +22,9 @@ From the project root with Docker Compose v2 installed, run
 docker compose up --build
 ```
 
-Open [Guardian](http://127.0.0.1:8000/). The one-shot migration should exit
+In another terminal, run `docker compose exec api python -m guardian.enroll`
+for a first-use code. Open [Guardian](http://127.0.0.1:8000/) and create the
+administrator or sign in with the existing password. The one-shot migration should exit
 successfully. A separate worker writes to the shared local volume. The initial
 batch has four devices and five checks. Select a probe to plot its history.
 The UI polls every five seconds. Expect another gateway sample in about 30
@@ -33,7 +35,7 @@ seconds and a new guest device after about five minutes. Stop with
 
 [Set up service monitoring](docs/services.md) to compare website access
 with published outages, review history and link services to devices.
-Open **Settings** to [set up the administrator](docs/administration.md).
+[Sign in or create the administrator](docs/administration.md), then open **Settings → Manage services**.
 Signed-in owners can manage services without editing a configuration file.
 Refresh the managed updater before migration 006 and the LAN proxy for HTTPS edits.
 
@@ -102,7 +104,9 @@ In a second terminal from the same directory run
 uv run uvicorn guardian.api:create_app --factory --no-access-log --app-dir src --host 127.0.0.1 --port 8000
 ```
 
-Open the same URL. Build the UI before starting the API and restart the API
+On first use, run `PYTHONPATH=src uv run python -m guardian.enroll`
+in another terminal with the same configuration. Open the same URL
+and enter the code. Build the UI before starting the API and restart the API
 after rebuilding. To use the preinstalled local environment in this workspace,
 replace `uv run` with the executable prefix `.venv/bin/` (e.g.
 `PYTHONPATH=src .venv/bin/python -m guardian.worker`). Stop each process with Ctrl+C.
@@ -115,7 +119,7 @@ and whenever switching modes. Keep the database on local disk. Use separate
 data directories when monitoring different networks.
 
 See [native Pi validation checklist](docs/pi-validation.md) before enabling live
-probes. Keep the unauthenticated API on loopback. Do not expose it on your LAN.
+probes. Keep the API on loopback. Do not expose it on your LAN.
 Default retention is 14 days for raw metrics, 90 days for hourly data and
 180 days for recovered incidents and device notices.
 
@@ -137,10 +141,16 @@ See [validation notes](docs/implementation-plan.md) for outstanding checks.
 
 ## Local API
 
+Dashboard reads require an owner session even on loopback. Health and
+release checks remain available locally to the updater. The HTTPS proxy
+uses Guardian sessions and strips legacy bearer credentials.
+
 | Path | Result |
 | --- | --- |
 | `/healthz` | API process status |
 | `/readyz` | 503 for missing schema or missing/stale worker, 200 with degraded status for failed probes |
+| `/releasez` | Aggregate release readiness, build and oldest batch timestamp |
+| `/api/v1/admin/session` | Enrollment and sign-in flags for the login screen |
 | `/api/v1/overview` | Version, build number, mode, known device count, latest batches and collector freshness |
 | `/api/v1/devices` | Known devices and most recent addresses |
 | `/api/v1/devices/{id}` | Device, observations, checks and edit history |

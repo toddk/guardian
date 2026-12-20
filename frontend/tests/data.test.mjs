@@ -4,8 +4,8 @@ import { serviceAssessment } from "../src/data.ts";
 import { clock, configureDisplay } from "../src/data.ts";
 
 test("session edits use the dashboard header without a bearer token", () => {
-  assert.deepEqual(managementHeaders("https:", ""), { "X-Guardian-Action": "dashboard" });
-  assert.deepEqual(investigationHeaders("http:", "", "uuid"),
+  assert.deepEqual(managementHeaders(), { "X-Guardian-Action": "dashboard" });
+  assert.deepEqual(investigationHeaders("uuid"),
     { "X-Guardian-Action": "dashboard", "Idempotency-Key": "uuid" });
 });
 
@@ -89,15 +89,6 @@ test("pending investigations cannot be resubmitted during backoff", () => {
     assert.equal(investigationPending(status), false);
 });
 
-test("manual requests leave the browser's HTTPS login header available", () => {
-  assert.deepEqual(investigationHeaders("https:", "test", "uuid"), {
-    "X-Guardian-Authorization": "Bearer test", "Idempotency-Key": "uuid",
-  });
-  assert.deepEqual(investigationHeaders("http:", "test", "uuid"), {
-    Authorization: "Bearer test", "Idempotency-Key": "uuid",
-  });
-});
-
 test("availability keeps the device observation separate from the last confirmed reply", () => {
   const data = { monitoring: true, collectors: [{ job: "inventory", stale: false, status: "ok" }] };
   const device = { monitored: true, checked_at: "now", check_status: "ok" };
@@ -108,11 +99,6 @@ test("availability keeps the device observation separate from the last confirmed
   assert.equal(availability({ ...device, alert: true }, data), "Missed replies");
   assert.equal(availability({ ...device, check_status: "unknown" }, data), "Unconfirmed");
   assert.equal(availability(device, { ...data, collectors: [] }), "Check delayed");
-});
-
-test("device edits keep the LAN login separate from the admin token", () => {
-  assert.deepEqual(managementHeaders("https:", "test"), {"X-Guardian-Authorization": "Bearer test"});
-  assert.deepEqual(managementHeaders("http:", "test"), {Authorization: "Bearer test"});
 });
 
 test("comparison distinguishes missing samples, skipped requests and timeouts", () => {

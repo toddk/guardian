@@ -1,8 +1,9 @@
 # Administrator setup
 
-Release 77 can display monitored services. Editing on that build requires
-a configured management token. With schema 006, you can set up one owner
-and manage services without creating a token or editing an environment file.
+Guardian now asks for the administrator password before displaying data.
+Existing accounts carry over. The updated proxy uses the same session.
+No new password or YAML edit is needed for an enrolled owner. If an
+older proxy still prompts for a username, follow the upgrade steps below.
 
 ## Upgrade from a managed Pi
 
@@ -27,7 +28,7 @@ restart both processes.
 
 ## Create the administrator
 
-Open **Set up Guardian** or **Settings**. In a private SSH terminal on the
+Open Guardian and look for **Create administrator**. In a private SSH terminal on the
 standard managed Pi, run this once.
 
 ```sh
@@ -36,22 +37,27 @@ sudo docker exec -it guardian-managed-api-1 python -m guardian.enroll
 
 If the container name differs, use the [managed helper](updates.md#operate-the-managed-stack)
 and `guardian_managed exec api python -m guardian.enroll`. For native development,
-use `uv run python -m guardian.enroll` in the API working directory with the
+use `PYTHONPATH=src uv run python -m guardian.enroll` in the API working directory with the
 same configuration and database.
 
 Enter the code within ten minutes and choose a unique 15–128 character
 password. Issuing another code replaces the previous one. An existing
-management token can also authorize first setup. Keep the HTTPS proxy
-password separate. Proxy login controls access to the dashboard. The
-administrator password authorizes changes inside it.
+management token can also authorize first setup. The old proxy password
+does not become your administrator password. If you are already enrolled,
+use **Sign in** or **Forgot password?**.
 
-Choose **Manage services → Add service**. Enter an authorized public website
+Choose **Settings → Manage services → Add service**. Enter an authorized public website
 or published status source, optionally link devices and save. See
 [monitored services](services.md) for supported feeds and limits. Fixture
 mode simulates all checks. A failed website check alone cannot establish
 a provider outage.
 
 ## Operating Guardian
+
+Settings opens in a modal dialog. Save changes before switching sections
+or closing it. Press Escape, choose **Close**, or click the backdrop to
+return to the dashboard. **Manage services** and **Manage devices** close
+the dialog and take you to the corresponding section.
 
 - **General** controls the name and display time. Stored timestamps stay in UTC.
 - **Monitoring** and **Devices** control intervals and live checks within
@@ -83,7 +89,7 @@ Work already in progress can finish. Mode, interface, subnet, gateway,
 resolver, credentials, updates and backup operations remain host-managed.
 
 Existing management tokens still authorize service, device and investigation
-actions independently of password changes. Remove unused tokens from the
+actions on loopback independently of password changes. The LAN proxy strips bearer credentials. Remove unused tokens from the
 API environment and recreate the API when retiring that access. Protect
 backups as sensitive data. Restoring a snapshot also restores settings,
 the password verifier and any code digest within its original validity

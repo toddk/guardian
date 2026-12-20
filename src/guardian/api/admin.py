@@ -19,6 +19,11 @@ from guardian.preferences import GENERAL, LIVE, apply, audit, network, options, 
 Password = Annotated[str, Field(min_length=15, max_length=128, repr=False)]
 
 
+class Access(BaseModel):
+    enrolled: bool
+    signed_in: bool
+
+
 class Login(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     password: Password
@@ -124,6 +129,16 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
             if password:
                 sessions.sessions.clear()
             sessions.start(request, response, salt)
+
+    @app.get("/api/v1/admin/session")
+    def session(request: Request) -> Access:
+        with store.connect() as db:
+            enrolled = bool(db.scalar(text("SELECT verifier IS NOT NULL FROM administrator WHERE id=1")))
+        return Access(enrolled=enrolled, signed_in=signed_in(request))
+
+    @app.get("/api/v1/admin/verify", status_code=204)
+    def verify_session() -> None:
+        """The global read guard checks the session before Caddy receives 204."""
 
     @app.post("/api/v1/admin/enroll", status_code=204)
     def enroll(request: Request, response: Response, data: Enrollment) -> None:

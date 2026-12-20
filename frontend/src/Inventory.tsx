@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { availability, managementHeaders, read, stamp, type Device, type Overview } from "./data.ts";
 import { Diagnostics } from "./Diagnostics.tsx";
-import { ManagementToken } from "./Administration.tsx";
 
 type Detail = Device & {
   observations: { observed_at: string; ip: string; previous_ip: string | null;
@@ -64,15 +63,12 @@ function Edit({ device, monitoring, refresh }: {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
-    const token = String(values.get("token") ?? "");
-    const field = form.querySelector<HTMLInputElement>('[name="token"]');
-    if (field) field.value = "";
     setSaving(true);
     report("");
     try {
       const response = await fetch("/api/v1/devices/" + device.id, {
         method: "PATCH", redirect: "error", signal: AbortSignal.timeout(8000),
-        headers: { ...managementHeaders(location.protocol, token), "Content-Type": "application/json" },
+        headers: { ...managementHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           display_name: values.get("name"), label: values.get("label"), trust_status: values.get("trust"),
           monitored: values.has("monitor"),
@@ -84,7 +80,7 @@ function Edit({ device, monitoring, refresh }: {
       } else if (response.status === 409) report("The limit is eight monitored devices.");
       else if (response.status === 405) report("Update the LAN proxy to allow device edits.");
       else if (response.status === 422) report("Enter a printable device name of 1–64 characters.");
-      else report("Edit denied. Check the management token and monitoring settings.");
+      else report("Edit denied. Check the monitoring settings.");
     } catch {
       report("Could not confirm the change. Review the edit history.");
     } finally { setSaving(false); }
@@ -101,7 +97,6 @@ function Edit({ device, monitoring, refresh }: {
       {(monitoring || device.monitored) && (
         <label><input type="checkbox" name="monitor" defaultChecked={device.monitored} /> Monitor replies</label>
       )}
-      <ManagementToken />
       <button disabled={saving}>Save device</button>
       <small role="status">{message}</small>
     </form>
@@ -139,7 +134,7 @@ function History({ device, data }: { device: Device; data: Overview }) {
       <Diagnostics device={detail} checks={detail.checks.slice(0, size)} />
       {data.device_edits
         ? <Edit device={detail} monitoring={data.monitoring} refresh={() => { setPage(0); refresh(n => n + 1); }} />
-        : <p>Read only. Open Settings to sign in or create an administrator.</p>}
+        : <p>Editing unavailable. Refresh your session.</p>}
       {!data.monitoring && <small>Device checks are disabled in the live configuration.</small>}
       {failed && <p role="alert">Could not refresh device details.</p>}
       <h3>Observations and address changes</h3>

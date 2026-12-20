@@ -33,14 +33,12 @@ Skipped checks do not count as attempts. A later investigation can cover
 a different time window from the original incident. These three questions
 run entirely in the tab and cannot request probes or contact a model.
 
-For manual requests, [sign in through Settings](administration.md).
+For manual requests, [sign in to Guardian](administration.md).
 For legacy token access in native mode, set `GUARDIAN_ADMIN_TOKEN` in
 the API process environment before starting it. Use a separate, random
 management token of at least 32 ASCII characters. Generate one with
 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` in a private
-terminal and save it in a password manager. Enter the value in the
-dashboard's password field when requesting a run. The form clears it on
-submit. Never enter an OpenAI key in the dashboard.
+terminal and save it in a password manager. Use this token only for direct loopback API requests. Never enter an OpenAI key in the dashboard.
 
 ## Upgrade an existing live Pi from a clone
 
@@ -194,7 +192,7 @@ available and follow the usual incident tool policy.
   run and permits another attempt. Policy failures stop immediately.
   Credentials omitted or a model outage leave monitoring independent.
 - The API port stays on loopback. The [optional HTTPS proxy](lan-access.md)
-  requires a separate dashboard login. Local readers can view sanitized run
+  uses the Guardian login. Signed-in readers can view sanitized run
   history. The POST requires an administrator session or bearer token plus a UUID `Idempotency-Key`.
   Retry an uncertain request with the same UUID. Concurrent new requests
   return 409, and additional manual jobs for the same incident within

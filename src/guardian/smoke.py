@@ -1,5 +1,6 @@
 """Offline release test and post-deployment checks inside the running API."""
 import asyncio
+import secrets
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -12,28 +13,24 @@ from guardian.agent.worker import investigate
 from guardian.api import create_app
 from guardian.collectors.fixture import Fixtures
 from guardian.config import Settings
+from guardian.enroll import issue as issue_code
 from guardian.storage import database
 from guardian.worker import run_once
 
 
 async def check(api: httpx.AsyncClient, mode: str, since: float, build: int | None = None) -> None:
-    for path in ("/", "/healthz", "/readyz", "/api/v1/overview"):
+    for path in ("/", "/healthz", "/readyz", "/releasez"):
         response = await api.get(path)
         response.raise_for_status()
     info = response.json()
     if build is not None and info["build"] != build:
         raise RuntimeError("unexpected API build")
-    expected = {"gateway", "external"}
-    if info["discovery"]:
-        expected.add("inventory")
-    kinds = {row["probe_type"] for row in info["probes"]}
-    if (info["mode"] != mode or kinds != {"gateway", "dns", "https"}
-            or {row["job"] for row in info["collectors"]} != expected):
+    if info["mode"] != mode or not info["complete"]:
         raise RuntimeError("missing probe batch or unexpected mode")
-    for job in info["collectors"]:
-        completed = job["completed_at"]
-        if not completed or job["stale"] or datetime.fromisoformat(completed).timestamp() < since:
-            raise RuntimeError("waiting for new collector samples")
+    if not info["oldest"] or datetime.fromisoformat(info["oldest"]).timestamp() < since:
+        raise RuntimeError("waiting for new collector samples")
+    if (await api.get("/api/v1/overview")).status_code != 401:
+        raise RuntimeError("dashboard authentication required")
 
 
 async def offline(directory: Path) -> None:
@@ -50,6 +47,10 @@ async def offline(directory: Path) -> None:
     transport = httpx.ASGITransport(app=create_app(settings, engine))
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as api:
         await check(api, "fixture", 0)
+        result = await api.post("/api/v1/admin/enroll",
+                                headers={"Origin": "http://localhost", "X-Guardian-Action": "dashboard"},
+                                json={"code": issue_code(engine), "password": secrets.token_urlsafe(32)})
+        result.raise_for_status()
         services = await api.get("/api/v1/services")
         if services.status_code != 200 or services.json() != []:
             raise RuntimeError("unexpected default service monitors")

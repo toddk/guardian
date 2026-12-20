@@ -60,7 +60,7 @@ set all three switches to false.
 
 ### 3. Enable editing
 
-Skip token setup if you [sign in through Settings](administration.md)
+Skip token setup if you [sign in to Guardian](administration.md)
 or already use a management token for investigations.
 For a read-only installation, skip this step and omit `-f deploy/agent.yaml`
 in step 4. Device editing works with the investigator disabled.
@@ -116,7 +116,7 @@ For the wired Pi on port 9443, run
 sudo python3 deploy/lan/setup.py 192.168.1.73/24 --port 9443
 ```
 
-Enter the desired dashboard password when prompted. The installer reuses
+The installer reuses
 the stored certificate authority. Reload the dashboard at your usual URL.
 SSH tunnel users can skip this step.
 
@@ -128,7 +128,7 @@ SSH tunnel users can skip this step.
 2. Enter a friendly name such as **Peloton Bike**, an optional label such as
    **Home gym**, and a trust status.
    Trust labels are local notes. They have no effect on network access.
-3. Select **Monitor replies**, enter a token if prompted and save. Check
+3. Select **Monitor replies**, and save. Check
    the next inventory round for **Replied**. The panel includes paginated
    address history, reachability checks and device edits.
 4. Optionally enable desktop alerts for this tab and grant browser permission.

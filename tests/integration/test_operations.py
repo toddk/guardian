@@ -9,6 +9,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from dashboard import DashboardTransport
 from sqlalchemy import text
 
 from deploy import update
@@ -27,7 +28,7 @@ NEW = {"image": "fixture-2", "revision": "b"*40, "run": 2}
 
 
 def client(settings, engine):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
+    return httpx.AsyncClient(transport=DashboardTransport(app=create_app(settings, engine)),
                              base_url="http://localhost")
 
 
@@ -81,7 +82,8 @@ def test_managed_fixture_recovery(tmp_path, monkeypatch, capsys, caplog):
     started = []
 
     async def readiness(since, build):
-        async with client(settings, engine) as api:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
+                                     base_url="http://localhost") as api:
             await check(api, "fixture", float(since), int(build))
             with pytest.raises(RuntimeError, match="build"):
                 await check(api, "fixture", float(since), 999)
