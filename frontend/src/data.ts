@@ -47,6 +47,8 @@ export type Device = {
   id: number;
   display_name: string;
   label: string;
+  category: string;
+  service_ids: number[];
   first_seen: string;
   vendor_hint: string | null;
   ip: string;
@@ -60,6 +62,14 @@ export type Device = {
   check_reason: string | null;
   monitored: boolean;
   alert: boolean;
+};
+
+export type InventoryPage = {
+  items: Device[];
+  address_query: string | null;
+  total: number;
+  categories: string[];
+  services: { id: number; name: string }[];
 };
 
 export function buildLabel({ version, build }: Pick<Overview, "version" | "build">) {

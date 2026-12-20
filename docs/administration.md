@@ -11,7 +11,7 @@ older proxy still prompts for a username, follow the upgrade steps below.
    Follow [managed backups](updates.md#managed-backups) to refresh the
    reviewed host files with `sudo deploy/install.sh` and make a backup
    before migration. Keep the current mode and environment. The host
-   updater needs to recognize schema 006 for future backups and rollback.
+   updater needs to recognize schema 007 for future backups and rollback.
 2. Once a signed build containing these changes is available, use the
    [managed updater](updates.md#operate-the-managed-stack). Check the accepted
    run, readiness and expected mode. An image update alone leaves the

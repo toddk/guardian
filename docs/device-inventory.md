@@ -1,12 +1,54 @@
 # Device discovery and monitoring
 
-Use **Device inventory** to label a device, review address changes and
-monitor its replies from the Pi. All live discovery features start off.
-An empty table now tells you whether discovery is disabled.
+Use **Device inventory** to find, organize and edit observed devices.
+Discovery is optional. In live mode, open **Settings → Devices** to review
+discovery and monitoring before enabling either.
+
+## Find and organize a device
+
+1. Search by friendly name, hostname, MAC, IP, manufacturer hint, interface,
+   category, label or monitored service name. Search runs across all pages.
+   Paste a MAC with colons, hyphens or no separators. A complete IPv4
+   address matches retained observations, including previous leases.
+   A partial address searches the last observed IP.
+2. Combine category, trust, monitoring and service filters. Select
+   **Uncategorized** to find devices you have not organized yet.
+3. Select a device name and confirm its MAC and interface before editing.
+   Give it a friendly name, choose or type a category such as Fitness,
+   and use the separate label for a room or group. Clear the category
+   to return it to Uncategorized. Select trust and optional monitoring,
+   then **Save device**. Edit history records the saved metadata.
+4. Under **Linked services**, select one or more existing services and
+   save. Clear a checkbox to unlink. If the list is empty, first use
+   **Monitored services → Add service**. The inventory links take you to
+   the service's latest checks and published reports. A link records an
+   owner-selected relationship. It never inspects a device's traffic.
+
+### What happens when DHCP changes an address
+
+Guardian keeps a stable inventory ID for each combination of collector
+interface and MAC. A new observation of that pair updates its last IP and
+preserves its settings, service links and retained history. Searching an
+old IP can return multiple devices when DHCP reuses addresses. **Formerly**
+marks a historical match. Compare the MACs before choosing a record.
+
+A changed or randomized MAC or a different interface can result in a
+separate record. A MAC may be shared or spoofed. Guardian does not merge
+records by hostname, vendor or IP, assign IPs or modify DHCP leases.
+An address change becomes visible only when observed. A discovery target
+entered as a fixed IP stays fixed. See **Observations and address changes**
+for retained evidence. The last observed IP alone cannot confirm reachability.
 
 ## Upgrade an existing Pi
 
 ### 1. Back up and update
+
+For a managed Pi, refresh the [host updater and make a backup](updates.md#managed-backups)
+before deploying the signed release with migration 007. Older host scripts
+cannot verify schema 007 snapshots. The application update does not replace
+the host updater. If the application already updated, refresh the host files
+before the next backup or release. Existing labels, trust settings, service
+links and device IDs are preserved. Devices start uncategorized.
 
 For a clone, follow the [step 7 backup](pi-setup.md#7-check-and-operate-guardian)
 using your existing live shortcut. After this revision reaches your branch,
@@ -19,7 +61,7 @@ git log -1 --oneline
 ```
 
 For [managed releases](updates.md#operate-the-managed-stack), wait for a
-release containing migration 004 before changing the settings. The managed
+release containing migration 007 before using categories. The managed
 updater runs the migration. Use the managed instructions to apply config
 changes in place of the clone commands in step 4.
 

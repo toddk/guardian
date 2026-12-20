@@ -31,7 +31,7 @@ def import_live(source: Path, destination: Path) -> None:
             if conn.execute("PRAGMA foreign_key_check").fetchone():
                 raise RuntimeError("database references are inconsistent")
             revision, = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-            if revision[0] not in {"001", "002", "003", "004", "005", "006"}:
+            if revision[0] not in {"001", "002", "003", "004", "005", "006", "007"}:
                 raise RuntimeError("unsupported database revision")
             conn.execute("SELECT id,display_name FROM devices LIMIT 0")
             conn.execute("SELECT id,timestamp FROM probe_results LIMIT 0")

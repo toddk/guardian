@@ -223,3 +223,28 @@ async def test_fixed_feed_paths_and_secret_isolation(scope, monkeypatch):
         report = await sample(Monitor(**CONFIG), "statuspage", settings)
         assert report.status == "unknown" and calls[1].url.path == "/api/v2/summary.json"
         assert "authorization" not in calls[1].headers
+
+
+@pytest.mark.anyio
+async def test_device_link_timing_preserves_existing_checks(store):
+    settings = Settings(fixture_outage=True)
+    await run_once(store, Fixtures(), "inventory")
+    async with client(store, settings) as api:
+        assert (await api.post(PATH, json=dict(CONFIG, devices=[1]), headers=AUTH)).status_code == 201
+        await poll(store, settings, AsyncMock())
+        with store.connect() as db:
+            original = db.execute(text("SELECT changed,due,failures FROM services")).one()
+        before_link = time.time()
+        device = "/api/v1/devices/2"
+        result = await api.patch(device, headers=AUTH, json={"link_services": [1]})
+        assert result.status_code == 200 and result.json()["service_ids"] == [1]
+        with store.connect() as db:
+            assert db.execute(text("SELECT changed,due,failures FROM services")).one() == original
+        with patch("guardian.api.investigations.time.time", return_value=before_link):
+            for number, expected in ((1, True), (2, False)):
+                report = (await api.get(f"/api/v1/devices/{number}/diagnostics")).json()
+                assert any(e["source"] == "service" for e in report["evidence"]) is expected
+        current = (await api.get(device+"/diagnostics")).json()
+        assert any(e["source"] == "service" for e in current["evidence"])
+        assert (await api.get(PATH)).json()[0]["devices"] == [1, 2]
+        assert len((await api.get(PATH+"/1/history")).json()) == 2

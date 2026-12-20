@@ -133,8 +133,10 @@ def register_services(app: FastAPI, engine: Engine, settings: Settings, token: s
                 for device in config.devices:
                     if not db.scalar(text("SELECT id FROM devices WHERE id=:id"), {"id": device}):
                         raise HTTPException(422, "unknown_device")
-                    db.execute(text("INSERT INTO service_devices VALUES(:id,:device)"),
-                               {"id": service, "device": device})
+                    db.execute(text("""
+                        INSERT INTO service_devices(service_id,device_id,linked_at)
+                        VALUES(:id,:device,:now)
+                    """), {"id": service, "device": device, "now": now})
             db.execute(text("""
                 INSERT INTO service_changes(service_id,changed,action,config)
                 VALUES (:id,:now,:action,:raw)

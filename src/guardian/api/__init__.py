@@ -152,8 +152,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "006":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "007":
                 raise HTTPException(503, "migration_required")
+            db.execute(text("SELECT category FROM devices LIMIT 0"))
+            db.execute(text("SELECT category FROM device_changes LIMIT 0"))
+            db.execute(text("SELECT linked_at FROM service_devices LIMIT 0"))
             for table in ("devices", "device_observations", "device_checks", "device_changes",
                           "probe_results", "network_events", "incidents", "baselines",
                           "hourly_metrics", "rule_state", "services", "service_devices",
