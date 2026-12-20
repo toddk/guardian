@@ -44,6 +44,7 @@ def expire(engine: Engine, settings: Settings, now: float) -> None:
         db.execute(text("DELETE FROM device_changes WHERE changed_at < :closed"), cutoffs)
         db.execute(text("DELETE FROM service_checks WHERE checked < :raw"), cutoffs)
         db.execute(text("DELETE FROM service_changes WHERE changed < :closed"), cutoffs)
+        db.execute(text("DELETE FROM admin_events WHERE occurred < :closed"), cutoffs)
         # Inventory still needs each device's last known IP after history expires.
         db.execute(text("""
             DELETE FROM device_observations WHERE observed_at < :raw AND id NOT IN (

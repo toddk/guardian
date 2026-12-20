@@ -11,6 +11,7 @@ from guardian.agent.queue import claim, finish
 from guardian.agent.schema import Denied, Unavailable
 from guardian.agent.tools import Dispatcher
 from guardian.config import Settings
+from guardian.preferences import effective
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
     if settings.agent_provider == "disabled":
         return False
     if provider is None:
-        provider = Fake() if settings.agent_provider == "fake" else OpenAIProvider()
+        provider = Fake() if settings.agent_provider == "fake" else OpenAIProvider(settings.agent_model)
     task = claim(engine, settings, provider.model, time.time())
     if task is None:
         return False
@@ -72,7 +73,7 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
 async def consume(engine: Engine, settings: Settings) -> None:
     while True:
         try:
-            await investigate(engine, settings)
+            await investigate(engine, effective(engine, settings))
         except Exception as error:  # noqa: BLE001
             # A provider bug must never cancel the collector in our TaskGroup.
             logger.error("Investigation worker unavailable (%s)", type(error).__name__)

@@ -91,6 +91,10 @@ def exercise(container: str) -> None:
     assert request("/api/v1/services/1", headers, method="PATCH") == 200
     assert request("/api/v1/services/1/remove", headers, method="POST") == 202
     assert request("/api/v1/services/1/history", headers, method="POST") == 403
+    assert request("/api/v1/admin/enroll", LOGIN, method="POST") == 403
+    assert request("/api/v1/admin/login", headers, method="POST") == 202
+    assert request("/api/v1/admin/settings", headers, method="POST") == 202
+    assert request("/api/v1/admin/exec", headers, method="POST") == 403
 
 
 def main() -> None:

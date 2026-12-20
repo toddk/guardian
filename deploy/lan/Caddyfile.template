@@ -23,7 +23,7 @@
 	}
 	@invalidAction {
 		method POST
-		not path_regexp ^/api/v1/((incidents|devices)/[0-9]+/investigate|services(/[0-9]+/remove)?)$
+		not path_regexp ^/api/v1/((incidents|devices)/[0-9]+/investigate|services(/[0-9]+/remove)?|admin/(enroll|login|logout|password|settings))$
 	}
 	@invalidEdit {
 		method PATCH
@@ -52,6 +52,7 @@
 			header_up Host 127.0.0.1:8000
 			header_up Origin http://127.0.0.1:8000
 			header_up X-Forwarded-Proto http
+			header_up X-Guardian-HTTPS 1
 		}
 	}
 }

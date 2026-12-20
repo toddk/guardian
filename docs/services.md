@@ -7,30 +7,18 @@ required for website, Statuspage, RSS or Atom checks.
 
 ## Upgrade and access
 
-1. Back up before migration 005. For a managed Pi, pause the timer, wait
-   for the updater to finish and follow [managed backups](updates.md#managed-backups).
-   Install the reviewed host files with `sudo deploy/install.sh` before the
-   signed upgrade. The new host updater recognizes revision 005 on future
-   backups and rollbacks. The image does not replace the updater.
-2. Use the existing [management token setup](investigations.md#upgrade-an-existing-live-pi-from-a-clone).
-   In managed live mode enable the credential files with `GUARDIAN_AGENT_ENV=1`.
-   The API needs `GUARDIAN_ADMIN_TOKEN` with at least 32 ASCII characters.
-   The worker file can be empty. Keep the investigator disabled unless wanted.
-3. Deploy the signed image through the [managed updater](updates.md#operate-the-managed-stack).
-   For a native installation stop both processes, run `uv run alembic upgrade head`
-   against the intended configuration, rebuild the frontend and restart both.
-4. For LAN access re-run the reviewed [HTTPS proxy setup](lan-access.md)
-   with the authorized address and port to install the service path rules.
-   Verify readiness, build, mode and proxy login. Resume polling if previously enabled.
+Follow [administrator setup and upgrade](administration.md) for migration 006.
+Sign in through **Settings** and choose **Manage services**.
+On release 77, edits still require the [legacy management token](investigations.md#upgrade-an-existing-live-pi-from-a-clone).
 
 ## Try it without network access
 
-Use the [native demo](../README.md#native-development) in fixture mode with
-the management token set only in the API environment. For a simulated
+Use the [native demo](../README.md#native-development) in fixture mode.
+Sign in through Settings. For a simulated
 provider disruption use the [temporary outage demo](incidents.md#try-an-outage-safely)
-with that token. Create a service named Studio, enter `studio.example` and
-`status.example`, choose Statuspage, and link the studio laptop. Enter the
-token and save. After collection, expect a reachable simulated website and
+and sign in on that instance. Create a service named Studio, enter `studio.example` and
+`status.example`, choose Statuspage, link the studio laptop and save.
+After collection, expect a reachable simulated website and
 a simulated partial outage with an incident. Open **History** to review the
 two sources. A fixture outage stays active for synthetic provider checks
 while `fixture_outage` is true. No outbound calls occur in fixture mode.

@@ -1,0 +1,263 @@
+import { createContext, useContext, useEffect, useState, type FormEvent } from "react";
+import { buildLabel, managementHeaders, read, stamp, type Overview } from "./data.ts";
+
+export const SignedIn = createContext(false);
+
+export function ManagementToken() {
+  return useContext(SignedIn) ? null : <input name="token" type="password" autoComplete="off"
+    aria-label="Management token" placeholder="Management token" required />;
+}
+
+type Values = Record<string, string | number | boolean | string[]>;
+type Panel = {
+  revision: number;
+  values: Values;
+  interface: string | null;
+  used_bytes: number;
+  free_bytes: number;
+  deployment: null | { run: number | null; pending: boolean; failed: boolean;
+    last_backup: string | null; recorded: string };
+  events: { action: string; occurred: string; fields: string[] }[];
+};
+
+const errors: Record<string, string> = {
+  invalid_credentials: "Check your password or one-time code. Codes expire after ten minutes.",
+  login_required: "Session expired. Sign in again.",
+  settings_changed: "Settings changed elsewhere. Reopen Settings before saving.",
+  confirm_network: "Confirm authorization for network targets and discovery.",
+  confirm_cloud: "Confirm cloud use and possible charges.",
+  confirm_expiry: "Confirm that older records may be removed.",
+  invalid_settings: "Check the time zone, targets and intervals. Active discovery needs inventory collection every 60 seconds or longer.",
+  try_again_later: "Too many attempts. Wait one minute before retrying.",
+  choose_a_different_password: "Choose a distinct administrator password.",
+};
+
+async function send(action: string, body: object) {
+  const response = await fetch("/api/v1/admin/" + action, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
+    headers: { ...managementHeaders(location.protocol, ""), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) return;
+  const info = await response.json().catch(() => ({}));
+  throw Error(errors[info.error] ?? (response.status === 403
+    ? "Request blocked. Check that the Guardian HTTPS proxy has been updated."
+    : "Could not save. Check the entries and try again."));
+}
+
+function Credentials({ data, refresh }: { data: Overview; refresh: () => void }) {
+  const [recover, reset] = useState(false);
+  const [message, report] = useState("");
+  const [busy, saving] = useState(false);
+  const enroll = !data.enrolled || (recover && !data.signed_in);
+  const action = data.signed_in ? "password" : enroll ? "enroll" : "login";
+  const title = data.signed_in ? "Change password" : enroll ?
+    (recover ? "Recover administrator access" : "Create administrator") : "Sign in";
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const values = new FormData(form);
+    const password = values.get("password");
+    const replacement = values.get("replacement");
+    if (action !== "login" && values.get("confirm") !== (replacement ?? password)) {
+      report("Passwords must match.");
+      return;
+    }
+    saving(true);
+    form.reset();
+    try {
+      await send(action, { password, ...(enroll && { code: values.get("code") }),
+        ...(replacement && { replacement }) });
+      report(action === "password" ? "Password changed. Other sessions have ended." : "");
+      refresh();
+    } catch (err) { report(err instanceof Error ? err.message : "Request failed."); }
+    finally { saving(false); }
+  }
+  return <form key={action} onSubmit={submit}>
+    <h3>{title}</h3>
+    {enroll && <>
+      <p>Prove ownership once from a private terminal on the Pi. For the standard managed installation, run</p>
+      <code>sudo docker exec -it guardian-managed-api-1 python -m guardian.enroll{recover ? " --recover" : ""}</code>
+      <small>Native install? Run python -m guardian.enroll{recover ? " --recover" : ""} with the API configuration.
+        {!data.enrolled && " You can also use an existing management token."}</small>
+      <label>One-time code<input name="code" type="password" autoComplete="one-time-code" required /></label>
+    </>}
+    <label>{enroll ? "New administrator password" : "Administrator password"}
+      <input name="password" type="password" autoComplete={enroll ? "new-password" : "current-password"}
+        required minLength={15} maxLength={128} /></label>
+    {data.signed_in && <label>New password<input name="replacement" type="password"
+      autoComplete="new-password" required minLength={15} maxLength={128} /></label>}
+    {action !== "login" && <>
+      <label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" required /></label>
+      <small>Use 15–128 characters. Keep this separate from the HTTPS dashboard password.</small>
+    </>}
+    <button className="primary" disabled={busy}>{title}</button>
+    {data.enrolled && !data.signed_in && <button type="button" onClick={() => { reset(!recover); report(""); }}>
+      {recover ? "Back to sign in" : "Forgot password?"}</button>}
+    <p role="status">{message}</p>
+  </form>;
+}
+
+const groups = ["General", "Monitoring", "Devices", "Notifications", "Investigations", "Storage", "Security", "System"];
+const bytes = (n: number) => n >= 2**30 ? (n/2**30).toFixed(1) + " GiB" : (n/2**20).toFixed(1) + " MiB";
+
+function Preferences({ data, refresh }: { data: Overview; refresh: () => void }) {
+  const [panel, load] = useState<Panel>();
+  const [tab, select] = useState(groups[0]);
+  const [message, report] = useState("");
+  const [busy, saving] = useState(false);
+  const [revision, reload] = useState(0);
+  const [test, result] = useState("");
+  useEffect(() => {
+    let active = true;
+    read<Panel>("admin/settings").then(p => { if (active) load(p); })
+      .catch(() => { if (active) report("Settings unavailable. Reopen Settings to retry."); });
+    return () => { active = false; };
+  }, [revision]);
+  if (!panel) return <p role="status">{message || "Loading settings…"}</p>;
+  const { values, deployment } = panel;
+  const sensitive = ["Monitoring", "Devices", "Investigations", "Storage"].includes(tab);
+  function field(key: string, label: string, min?: number, max?: number) {
+    const value = values[key];
+    if (typeof value === "boolean") return <label>
+      <input type="checkbox" name={key} defaultChecked={value} /> {label}</label>;
+    return <label>{label}<input name={key} type={typeof value === "number" ? "number" : "text"}
+      min={min} max={max} step={["agent_seconds", "timeout_seconds"].includes(key) ? 0.1 : 1}
+      required={typeof value === "number" || key === "appliance"}
+      defaultValue={Array.isArray(value) ? value.join(", ") : String(value ?? "")} /></label>;
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    const changes: Values = {};
+    for (const [key, old] of Object.entries(values)) {
+      if (!form.elements.namedItem(key)) continue;
+      const value = String(fields.get(key) ?? "").trim();
+      changes[key] = Array.isArray(old) ? value.split(/[\s,]+/).filter(Boolean) :
+        typeof old === "boolean" ? fields.has(key) : typeof old === "number" ? Number(value) : value;
+    }
+    const password = form.querySelector<HTMLInputElement>('[name="password"]');
+    if (password) password.value = "";
+    saving(true);
+    try {
+      await send("settings", { revision: panel!.revision, changes, password: fields.get("password") ?? "",
+        authorize_network: fields.has("network"), authorize_cloud: fields.has("cloud"),
+        confirm_expiry: fields.has("expiry") });
+      report("Saved. The worker applies changes between checks.");
+      reload(n => n+1);
+      refresh();
+    } catch (err) { report(err instanceof Error ? err.message : "Request failed."); }
+    finally { saving(false); }
+  }
+  async function notify() {
+    try {
+      if (await Notification.requestPermission() === "granted") {
+        new Notification("Guardian notification test", { body: "Desktop alerts are available in this tab." });
+        result("Test requested. Confirm that the notification appeared.");
+        return;
+      }
+    } catch { /* Permission or browser support unavailable. */ }
+    result("This browser did not allow desktop notifications.");
+  }
+  return <div className="preferences">
+    <nav aria-label="Settings sections">
+      {groups.map(group => <button key={group} disabled={busy} aria-pressed={tab === group}
+        onClick={() => { select(group); report(""); }}>{group}</button>)}
+      <a href="#services">Manage services ↓</a>
+      <a href="#devices">Manage devices ↓</a>
+    </nav>
+    <div>
+      {tab === "Security" ? <Credentials data={data} refresh={refresh} /> :
+      tab === "System" ? <>
+        <h3>System health</h3>
+        <p>{buildLabel(data)} · {data.mode} · Settings revision {panel.revision}</p>
+        {data.collectors.map(c => <small key={c.job}>{c.job} · {c.stale ? "stale" : c.status} · {c.completed_at ? stamp(c.completed_at) : "waiting"}</small>)}
+        {deployment ? <p>Accepted build {deployment.run ?? "pending"} · {deployment.pending ? "Update pending" :
+          deployment.failed ? "Release quarantined" : "No pending update"} · recorded {stamp(deployment.recorded)}</p>
+          : <p>Host update information unavailable.</p>}
+        <h3>Recent administrator activity</h3>
+        {panel.events.map((entry, i) => <small key={i}>{stamp(entry.occurred)} · {entry.action.replaceAll("_", " ")} {entry.fields.join(", ")}</small>)}
+      </> :
+      <form key={tab + panel.revision} onSubmit={submit}>
+        <h3>{tab}</h3>
+        {tab === "General" && <>
+          {field("appliance", "Appliance name")}
+          {field("timezone", "Time zone (blank for browser time, or America/New_York)")}
+          {field("clock_24h", "Use a 24-hour clock")}
+        </>}
+        {tab === "Monitoring" && <>
+          <div className="numbers">
+            {field("gateway_seconds", "Gateway interval (s)", 5, 3600)}
+            {field("external_seconds", "External interval (s)", 10, 3600)}
+            {field("inventory_seconds", "Inventory interval (s)", 10, 86400)}
+            {field("timeout_seconds", "Timeout (s)", 0.5, 8)}
+          </div>
+          {panel.interface && field("allowed_hosts", "Two to four approved public DNS/HTTPS hostnames, comma separated")}
+        </>}
+        {tab === "Devices" && (panel.interface ? <>
+          {field("discovery", "Allow neighbor discovery")}
+          {field("monitoring", "Check selected devices")}
+          {field("mdns", "Allow multicast DNS hints")}
+          {field("arp_targets", "Approved ARP addresses within the authorized subnet, comma separated")}
+          <small>Active checks require discovery and an inventory interval of at least 60 seconds.</small>
+        </> : <p>Simulated inventory. Live discovery is unavailable in fixture mode.</p>)}
+        {tab === "Notifications" && <>
+          {field("device_alerts_enabled", "Allow device alerts")}
+          {field("service_alerts_enabled", "Allow service alerts")}
+          <p>Enable alerts in each dashboard section for this tab. Keep the tab open. Host update notifications are configured separately.</p>
+          <button type="button" onClick={notify}>Test desktop notification</button>
+          <small role="status">{test}</small>
+        </>}
+        {tab === "Investigations" && <>
+          <label>Provider<select name="agent_provider" defaultValue={String(values.agent_provider)}>
+            <option value="disabled">Disabled</option><option value="fake">Local simulation</option>
+            {panel.interface && <option value="openai">OpenAI</option>}
+          </select></label>
+          {panel.interface && field("agent_model", "Model ID (blank uses the worker default)")}
+          {field("agent_auto", "Queue investigations automatically")}
+          {field("agent_active_probes", "Allow bounded diagnostic probes")}
+          <div className="numbers">
+            {field("agent_max_calls", "Tool calls", 1, 8)}
+            {field("agent_seconds", "Run budget (s)", 0.1, 60)}
+            {field("agent_token_limit", "Token budget", 1, 100000)}
+          </div>
+          {panel.interface && <label><input name="cloud" type="checkbox" /> I authorize sending minimized evidence to OpenAI for cloud investigations. Charges may apply. A worker API key is required.</label>}
+        </>}
+        {tab === "Storage" && <>
+          <p>{bytes(panel.used_bytes)} database · {bytes(panel.free_bytes)} free on local disk</p>
+          <p>Most recent host snapshot · {deployment?.last_backup ? stamp(deployment.last_backup) : "Unavailable"}</p>
+          <div className="numbers">
+            {field("raw_days", "Raw history (days)", 1, 3650)}
+            {field("hourly_days", "Hourly history (days)", 1, 3650)}
+            {field("incident_days", "Incidents and audit (days)", 1, 3650)}
+          </div>
+          <label><input type="checkbox" name="expiry" /> I accept deletion of older history if I shorten retention.</label>
+        </>}
+        {panel.interface && ["Devices","Monitoring","Investigations"].includes(tab) &&
+          <label><input type="checkbox" name="network" /> I authorize the selected network checks on {panel.interface}.</label>}
+        {!(tab === "Devices" && !panel.interface) && <>
+          {sensitive && <label>Confirm administrator password<input name="password" type="password" autoComplete="current-password" required /></label>}
+          <button className="primary" disabled={busy}>Save {tab.toLowerCase()}</button>
+        </>}
+      </form>}
+      <p role="status">{message}</p>
+    </div>
+  </div>;
+}
+
+export function Administration({ data, refresh }: { data: Overview; refresh: () => void }) {
+  const [error, report] = useState("");
+  return <section className="administration">
+    <div className="row">
+      <h2>{data.signed_in ? "Settings" : "Administrator access"}</h2>
+      {data.signed_in && <button onClick={async () => {
+        try { await send("logout", {}); refresh(); }
+        catch { report("Sign out failed. Please retry."); }
+      }}>Sign out</button>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {data.signed_in ? <Preferences data={data} refresh={refresh} /> :
+      <Credentials data={data} refresh={refresh} />}
+  </section>;
+}

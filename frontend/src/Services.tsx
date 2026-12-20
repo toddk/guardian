@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ManagementToken } from "./Administration.tsx";
 import { managementHeaders, read, serviceAssessment, stamp, type Device, type Overview } from "./data.ts";
 
 type Check = {
@@ -42,10 +43,11 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
     const payload = { name: values.get("name"), website: host("website"), provider,
       status_host: host("status_host"), minutes: Number(values.get("minutes")), devices: linked,
       notify_outage: values.has("outage"), notify_recovery: values.has("recovery") };
-    form.querySelector<HTMLInputElement>('[name="token"]')!.value = "";
+    const token = form.querySelector<HTMLInputElement>('[name="token"]');
+    if (token) token.value = "";
     setBusy(true);
     try {
-      const headers = managementHeaders(location.protocol, String(values.get("token")));
+      const headers = managementHeaders(location.protocol, String(values.get("token") ?? ""));
       if (values.has("authorize")) headers["X-Guardian-Authorize"] = "monitor";
       const path = "/api/v1/services" + (item ? "/" + item.id : "") + (remove ? "/remove" : "");
       const response = await fetch(path, {
@@ -91,7 +93,7 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
     <label><input name="recovery" type="checkbox" defaultChecked={item?.notify_recovery} /> Notify on recovery</label>
     {live && <label><input type="checkbox" name="authorize" required /> I authorize recurring DNS and HTTPS checks for these destinations{provider === "isdown" && " including isdown.app"}.</label>}
     <div className="row">
-      <input name="token" type="password" aria-label="Management token" autoComplete="off" placeholder="Management token" required />
+      <ManagementToken />
       <button disabled={busy}>Save service</button>
       {item && <button disabled={busy} id="remove-service" formNoValidate>Remove</button>}
       <button type="button" onClick={done}>Cancel</button>
@@ -127,7 +129,7 @@ export function Services({ data }: { data: Overview }) {
       try {
         const list = await read<Service[]>("services");
         if (!active) return;
-        if (alerts) for (const s of list) {
+        if (alerts && data.service_alerts_enabled) for (const s of list) {
           const old = previous.current.find(row => row.id === s.id);
           if (!old) continue;
           for (const phase of ["opened", "recovered"] as const) {
@@ -151,10 +153,10 @@ export function Services({ data }: { data: Overview }) {
     return () => { active = false; };
   }, [data, editor, selected, offset, alerts]);
   const item = rows.find(s => s.id === editor);
-  return <section className="services">
+  return <section className="services" id="services">
     <div className="row">
       <h2>Monitored services <em>{rows.length}</em></h2>
-      {rows.length > 0 && "Notification" in window && <button aria-pressed={alerts}
+      {data.service_alerts_enabled && rows.length > 0 && "Notification" in window && <button aria-pressed={alerts}
         onClick={toggleAlerts}>
         {alerts ? "Disable" : "Enable"} service alerts for this tab</button>}
       {data.device_edits && editor === undefined && <button onClick={() => edit(0)}>Add service</button>}
@@ -162,7 +164,7 @@ export function Services({ data }: { data: Overview }) {
     {failed && <p role="alert">Service updates unavailable. Displayed results may be stale.</p>}
     {denied && <small role="alert">Notifications unavailable. Review service changes in Incidents.</small>}
     {!rows.length && !failed && <p>Track website access and provider reports independently.
-      {!data.device_edits && " Configure the API management token to add services."}</p>}
+      {!data.device_edits && " Open Settings to sign in or create an administrator."}</p>}
     {editor !== undefined && (!editor || item) &&
       <Editor key={editor} item={item} live={data.mode === "live"} done={() => edit(undefined)} />}
     {rows.map(s => <article key={s.id}>

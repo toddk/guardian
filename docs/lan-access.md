@@ -130,8 +130,8 @@ restrict trust to the Pi and do not want wider trust, use the
   the certificate copied over SSH. Use the IP, even if `guardian.local` works
   for SSH. Repeat step 3 if you replaced the proxy's certificate authority.
 - **403** — The source address, action or browser origin failed a proxy
-  check. Use the exact bookmarked URL. Manual investigations still require
-  a [separate management token](investigations.md).
+  check. Use the exact bookmarked URL. Refresh the proxy rules after upgrading
+  and [sign in to Guardian](administration.md) for administrative actions.
 - **502** — Check Guardian's loopback readiness from step 1. The proxy
   may stay up while the application is stopped or being updated.
 - **Change password or IP** — Repeat step 2. For an address change,

@@ -15,13 +15,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from guardian.api.auth import admin_token
+from guardian.api.admin import register_admin
+from guardian.api.auth import admin_token, signed_in
 from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
 from guardian.api.investigations import register_investigations
 from guardian.api.services import register_services
 from guardian.config import Settings, load
 from guardian.engine import MIN_SAMPLES
+from guardian.preferences import effective
 from guardian.storage import database
 
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -63,6 +65,13 @@ class Freshness(BaseModel):
 
 
 class Overview(BaseModel):
+    enrolled: bool
+    signed_in: bool
+    appliance: str
+    timezone: str
+    clock_24h: bool
+    device_alerts_enabled: bool
+    service_alerts_enabled: bool
     version: str
     build: int | None
     mode: str
@@ -93,6 +102,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app = FastAPI(title="Guardian", version=version, docs_url=None, redoc_url=None,
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     token = admin_token()
+    register_admin(app, store, config, token)
     register_devices(app, store, config, token)
     register_services(app, store, config, token)
     register_history(app, store)
@@ -115,7 +125,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     def health() -> Health:
         return Health(status="ok")
 
-    def freshness() -> list[Freshness]:
+    def freshness(config: Settings) -> list[Freshness]:
         now = time.time()
         with store.connect() as db:
             states = {row.job: row for row in db.execute(text("SELECT * FROM collectors"))}
@@ -134,23 +144,27 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/readyz")
     def ready(response: Response) -> Health:
         with store.connect() as db:
-            if db.scalar(text("SELECT version_num FROM alembic_version")) != "005":
+            if db.scalar(text("SELECT version_num FROM alembic_version")) != "006":
                 raise HTTPException(503, "migration_required")
             for table in ("devices", "device_observations", "device_checks", "device_changes",
                           "probe_results", "network_events", "incidents", "baselines",
                           "hourly_metrics", "rule_state", "services", "service_devices",
-                          "service_checks", "service_changes",
+                          "service_checks", "service_changes", "administrator", "admin_events",
                           "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
-        jobs = freshness()
+        jobs = freshness(effective(store, config))
         if any(job.stale or job.status == "error" for job in jobs):
             response.status_code = 503
             return Health(status="collector_unavailable")
         return Health(status="degraded" if any(j.status != "ok" for j in jobs) else "ok")
 
     @app.get("/api/v1/overview")
-    def overview() -> Overview:
+    def overview(request: Request, response: Response) -> Overview:
+        response.headers["Cache-Control"] = "no-store"
+        active_config = effective(store, config)
+        authenticated = signed_in(request)
         with store.connect() as db:
+            enrolled = bool(db.scalar(text("SELECT verifier IS NOT NULL FROM administrator WHERE id=1")))
             alerts = list(db.scalars(text("""
                 SELECT id FROM incidents WHERE state='open'
                 AND dedupe_key LIKE 'device_reachability:%' ORDER BY id DESC LIMIT 8
@@ -170,7 +184,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             total, active = db.execute(text("""
                 SELECT count(*), count(*) FILTER (WHERE state='open') FROM incidents
             """)).one()
-        scope = config.live
+        scope = active_config.live
         if scope:
             probes = [
                 p for p in probes if p.vantage == scope.interface and
@@ -178,10 +192,15 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
         return Overview(version=version, build=build, mode=config.mode,
-                        device_count=count, probes=probes, collectors=freshness(),
+                        appliance=active_config.appliance, timezone=active_config.timezone,
+                        clock_24h=active_config.clock_24h, signed_in=authenticated, enrolled=enrolled,
+                        device_alerts_enabled=active_config.device_alerts_enabled,
+                        service_alerts_enabled=active_config.service_alerts_enabled,
+                        device_count=count, probes=probes, collectors=freshness(active_config),
                         discovery=not scope or scope.discovery, mdns=bool(scope and scope.mdns),
                         arp_target_count=len(scope.arp_targets) if scope else 0,
-                        monitoring=config.monitoring, device_edits=bool(token), device_alerts=alerts,
+                        monitoring=active_config.monitoring, device_edits=bool(token) or authenticated,
+                        device_alerts=alerts,
                         incident_count=total, open_incidents=active)
 
     @app.get("/api/v1/metrics")

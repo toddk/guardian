@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { availability, managementHeaders, read, stamp, type Device, type Overview } from "./data.ts";
 import { Diagnostics } from "./Diagnostics.tsx";
+import { ManagementToken } from "./Administration.tsx";
 
 type Detail = Device & {
   observations: { observed_at: string; ip: string; previous_ip: string | null;
@@ -16,7 +17,7 @@ function Alerts({ data }: { data: Overview }) {
   useEffect(() => {
     const fresh = data.device_alerts.filter(id => !previous.current.includes(id));
     previous.current = data.device_alerts;
-    if (enabled && fresh.length) {
+    if (data.device_alerts_enabled && enabled && fresh.length) {
       try {
         new Notification((data.mode === "fixture" ? "Fixture · " : "") + "Guardian device alert", {
           body: "Repeated missed replies. Open Guardian to review the evidence.",
@@ -41,7 +42,7 @@ function Alerts({ data }: { data: Overview }) {
   }
   return (
     <>
-      {data.monitoring && "Notification" in window && (
+      {data.device_alerts_enabled && data.monitoring && "Notification" in window && (
         <button aria-pressed={enabled} onClick={toggle}>
           {enabled ? "Disable desktop alerts" : "Enable desktop alerts for this tab"}
         </button>
@@ -63,8 +64,9 @@ function Edit({ device, monitoring, refresh }: {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
-    const token = String(values.get("token"));
-    form.querySelector<HTMLInputElement>('[name="token"]')!.value = "";
+    const token = String(values.get("token") ?? "");
+    const field = form.querySelector<HTMLInputElement>('[name="token"]');
+    if (field) field.value = "";
     setSaving(true);
     report("");
     try {
@@ -99,7 +101,7 @@ function Edit({ device, monitoring, refresh }: {
       {(monitoring || device.monitored) && (
         <label><input type="checkbox" name="monitor" defaultChecked={device.monitored} /> Monitor replies</label>
       )}
-      <label>Management token<input name="token" type="password" autoComplete="off" required /></label>
+      <ManagementToken />
       <button disabled={saving}>Save device</button>
       <small role="status">{message}</small>
     </form>
@@ -130,14 +132,14 @@ function History({ device, data }: { device: Device; data: Overview }) {
     <div ref={panel} className="incident-detail">
       <div className="row">
         <strong>{detail.display_name} · {detail.trust_status}{detail.label && " · " + detail.label}</strong>
-        <small>First observed {new Date(detail.first_seen).toLocaleString()}</small>
+        <small>First observed {stamp(detail.first_seen)}</small>
       </div>
       <p>{detail.hostname || "No hostname"} · {detail.vendor_hint || "No manufacturer hint"}</p>
       <small>Names and manufacturer hints can be misleading. A cached address or missed ping alone cannot establish availability.</small>
       <Diagnostics device={detail} checks={detail.checks.slice(0, size)} />
       {data.device_edits
         ? <Edit device={detail} monitoring={data.monitoring} refresh={() => { setPage(0); refresh(n => n + 1); }} />
-        : <p>Read only. Configure the API management token to rename or monitor devices.</p>}
+        : <p>Read only. Open Settings to sign in or create an administrator.</p>}
       {!data.monitoring && <small>Device checks are disabled in the live configuration.</small>}
       {failed && <p role="alert">Could not refresh device details.</p>}
       <h3>Observations and address changes</h3>
@@ -176,7 +178,7 @@ export function Inventory({ devices, data, page, pageSize, setPage }: {
   const [selected, select] = useState<number>();
   const current = devices.find(d => d.id === selected);
   return (
-    <section className="inventory">
+    <section className="inventory" id="devices">
       <div className="row">
         <h2>Device inventory <em>{data.device_count}</em></h2>
         <Alerts data={data} />

@@ -33,8 +33,9 @@ seconds and a new guest device after about five minutes. Stop with
 
 [Set up service monitoring](docs/services.md) to compare website access
 with published outages, review history and link services to devices.
-Adding services requires the management token. Upgrade the managed host
-updater before migration 005 and refresh the LAN proxy for HTTPS edits.
+Open **Settings** to [set up the administrator](docs/administration.md).
+Signed-in owners can manage services without editing a configuration file.
+Refresh the managed updater before migration 006 and the LAN proxy for HTTPS edits.
 
 ## Device inventory
 
@@ -145,8 +146,9 @@ See [validation notes](docs/implementation-plan.md) for outstanding checks.
 | `/api/v1/devices/{id}` | Device, observations, checks and edit history |
 | `/api/v1/devices/{id}/diagnostics` | Local comparison for the latest check or a retained `check_id` |
 | `/api/v1/devices/{id}/investigations` | Manual reviews for this device and their comparison times |
-| `POST /api/v1/devices/{id}/investigate?check_id=N` | Review saved evidence with management token and UUID idempotency key |
-| `PATCH /api/v1/devices/{id}` | Management token required to change display name, trust or monitoring |
+| `POST /api/v1/devices/{id}/investigate?check_id=N` | Review evidence with admin session or token and UUID idempotency key |
+| `PATCH /api/v1/devices/{id}` | Admin session or token required to change display name, trust or monitoring |
+| `GET/POST /api/v1/admin/settings` | Read or update preferences with an administrator session |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |
 | `/api/v1/incidents` | Open first, optional `state` of `open`, `recovered` or `observed` |

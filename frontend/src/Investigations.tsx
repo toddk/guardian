@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { investigationHeaders, investigationPending, read, stamp } from "./data.ts";
+import { ManagementToken } from "./Administration.tsx";
 import { answer, questions, type AuditedTool } from "./questions.ts";
 
 type Attempt = {
@@ -135,7 +136,7 @@ export function Investigations(props: Subject) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const token = new FormData(form).get("token");
+    const token = new FormData(form).get("token") ?? "";
     form.reset();
     setMessage("");
     setSending(true);
@@ -182,8 +183,7 @@ export function Investigations(props: Subject) {
       )}
       {history.manual_enabled && offset === 0 && !busy && (!forDevice || checkId) && (
         <form className="row" onSubmit={submit}>
-          <input type="password" name="token" autoComplete="off" required
-            placeholder="Management token" aria-label="Management token" />
+          <ManagementToken />
           <button disabled={sending}>{sending ? "Requesting…" : forDevice ? "Request review" : "Investigate"}</button>
         </form>
       )}
