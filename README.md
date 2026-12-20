@@ -55,6 +55,8 @@ The first worker start applies retention to existing data.
 Investigations are disabled by default. The dashboard shows evidence,
 recommendations and tool history for each attempt. On an existing Pi,
 back up and apply migration 003 before enabling the worker.
+When a run includes probe history, open **Ask about this run** for local
+answers about errors, DNS and HTTPS timing with cited evidence IDs.
 
 ## Automated updates
 
@@ -69,6 +71,10 @@ publishing and automatic merges require explicit repository settings.
 The dashboard header shows the running API version and GitHub Actions
 build number. Compare it with the Guardian workflow run or the Pi's
 `current.run` after deployment. Builds outside CI show **Local build**.
+
+The managed host updater supports [online SQLite backups, same-release
+restoration and a private notification test](docs/updates.md#managed-backups).
+Install the updated host files separately from the application image.
 
 ## Native development
 
@@ -85,7 +91,7 @@ PYTHONPATH=src uv run python -m guardian.worker
 In a second terminal from the same directory run
 
 ```sh
-uv run uvicorn guardian.api:create_app --factory --app-dir src --host 127.0.0.1 --port 8000
+uv run uvicorn guardian.api:create_app --factory --no-access-log --app-dir src --host 127.0.0.1 --port 8000
 ```
 
 Open the same URL. Build the UI before starting the API and restart the API
@@ -108,16 +114,18 @@ Default retention is 14 days for raw metrics, 90 days for hourly data and
 ## Verify
 
 ```sh
+(cd frontend && npm ci && npm test && npm run build)
 uv run pytest -q
 uv run ruff check src tests migrations deploy scripts
 uv run mypy src
-(cd frontend && npm ci && npm test && npm run build)
 docker compose config --quiet
 ```
 
-The tests use temporary databases and mock network boundaries. Runtime pins
-and uv constraints are in `pyproject.toml`. The first connected `uv sync` generates
-`uv.lock`. See [validation notes](docs/implementation-plan.md) for outstanding checks.
+Build the UI first so pytest can exercise the dashboard during the offline
+[recovery rehearsal](docs/updates.md#4-recovery-rehearsal). The tests use
+temporary databases and mock network boundaries. Runtime pins and uv
+constraints are in `pyproject.toml` and resolved versions are in `uv.lock`.
+See [validation notes](docs/implementation-plan.md) for outstanding checks.
 
 ## Local API
 

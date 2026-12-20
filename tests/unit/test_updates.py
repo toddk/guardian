@@ -112,10 +112,59 @@ def test_notification_failure_is_nonfatal_and_redacted(monkeypatch, capsys, fail
 
 def test_no_secret_in_commands(monkeypatch):
     monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "dummy")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
     runner = Mock(return_value="ok")
     monkeypatch.setattr(subprocess, "check_output", runner)
     assert update.command("docker", "compose", "config") == "ok"
     assert "GUARDIAN_NTFY_TOKEN" not in runner.call_args.kwargs["env"]
+    assert "OPENAI_API_KEY" not in runner.call_args.kwargs["env"]
+    assert runner.call_args.kwargs["stderr"] == subprocess.PIPE
+
+
+def test_private_notification_check_is_explicit(monkeypatch, capsys):
+    monkeypatch.setattr(update.sys, "argv", ["update.py", "--test-notification"])
+    monkeypatch.setenv("GUARDIAN_NTFY_URL", "https://notify.example:8443/private_topic")
+    monkeypatch.setenv("GUARDIAN_NTFY_TOKEN", "private_token")
+    connection = Mock()
+    connection.getresponse.return_value.status = 202
+    factory = Mock(return_value=connection)
+    monkeypatch.setattr(update.http.client, "HTTPSConnection", factory)
+    update.cli()
+    factory.assert_called_once_with("notify.example", 8443, timeout=8)
+    connection.request.assert_called_once_with(
+        "POST", "/private_topic", b"Guardian update notification test",
+        {"Authorization": "Bearer private_token"})
+    connection.getresponse.return_value.status = 302
+    with pytest.raises(SystemExit):
+        update.cli()
+    assert factory.call_count == 2
+    assert "private" not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("url", [
+    "", "http://notify.example/topic", "https://user:key@notify.example/topic",
+    "https://notify.example/path/topic", "https://notify.example/topic?secret",
+    "https://notify.example/topic#secret", "https://notify.example/to\npic",
+])
+def test_invalid_or_disabled_topic_never_connects(url, monkeypatch):
+    monkeypatch.setenv("GUARDIAN_NTFY_URL", url)
+    connection = Mock()
+    monkeypatch.setattr(update.http.client, "HTTPSConnection", connection)
+    assert not update.notify("Guardian test")
+    connection.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [
+    RuntimeError("private"), subprocess.CalledProcessError(1, ["docker", "private"], stderr="private")
+])
+def test_unexpected_updater_error_never_echoes_details(error, monkeypatch, capsys):
+    monkeypatch.delenv("GUARDIAN_NTFY_URL", raising=False)
+    monkeypatch.setattr(update, "main", Mock(side_effect=error))
+    with pytest.raises(SystemExit) as exc:
+        update.cli()
+    assert exc.value.code == 1
+    output = capsys.readouterr()
+    assert "requires attention" in output.out and "private" not in str(output)
 
 
 @pytest.mark.parametrize("case", ["clean", "stale", "unverified", "foreign", "workflow", "extra"])

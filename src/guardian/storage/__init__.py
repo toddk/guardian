@@ -15,7 +15,7 @@ from guardian.storage.retention import aggregate
 
 def database(path: Path) -> Engine:
     path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(URL.create("sqlite", database=str(path)))
+    engine = create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True)
 
     @event.listens_for(engine, "connect")
     def setup(db: sqlite3.Connection, _: object) -> None:

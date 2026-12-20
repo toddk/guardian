@@ -68,7 +68,7 @@ printf 'mode: fixture\ndata_dir: "%s"\ngateway_seconds: 5\nfixture_outage: true\
 uv run alembic upgrade head
 PYTHONPATH=src .venv/bin/python -m guardian.worker &
 worker=$!
-uv run uvicorn guardian.api:create_app --factory --app-dir src --host 127.0.0.1 --port 8010
+uv run uvicorn guardian.api:create_app --factory --no-access-log --app-dir src --host 127.0.0.1 --port 8010
 ```
 
 Open [the demo](http://127.0.0.1:8010). Each new fixture worker simulates

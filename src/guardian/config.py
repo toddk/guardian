@@ -113,4 +113,8 @@ def load() -> Settings:
     path = os.getenv("GUARDIAN_CONFIG")
     if not path:
         return Settings()
-    return Settings.model_validate(yaml.safe_load(Path(path).read_text()))
+    try:
+        return Settings.model_validate(yaml.safe_load(Path(path).read_text()))
+    except (ValueError, yaml.YAMLError, OSError) as exc:
+        # YAML and validation errors can include entire input lines or mappings.
+        raise ValueError(f"Invalid Guardian configuration ({type(exc).__name__})") from None

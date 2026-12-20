@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { investigationHeaders, investigationPending, read, stamp } from "./data.ts";
+import { answer, questions, type AuditedTool } from "./questions.ts";
 
 type Attempt = {
   id: number;
@@ -37,14 +38,7 @@ type Audit = Attempt & {
   output_tokens: number;
   context: unknown[];
   outcome: Report | null;
-  tools: {
-    tool: string;
-    decision: string;
-    arguments: unknown;
-    duration_ms: number | null;
-    error_code: string | null;
-    result: unknown[];
-  }[];
+  tools: AuditedTool[];
 };
 
 function Findings({ report }: { report: Report }) {
@@ -72,6 +66,18 @@ function AuditTrail({ audit }: { audit: Audit }) {
   return (
     <>
       {audit.outcome && <Findings report={audit.outcome} />}
+      {audit.tools.some(t => t.tool === "get_probe_history" && t.decision === "allowed") && (
+        <div className="findings">
+          <strong>Ask about this run</strong>
+          <small>Up to 12 checks from the hour before the history lookup. Answers stay in this tab.</small>
+          {(Object.keys(questions) as (keyof typeof questions)[]).map(key => (
+            <details key={key}>
+              <summary>{questions[key]}</summary>
+              <p>{answer(audit.tools, key)}</p>
+            </details>
+          ))}
+        </div>
+      )}
       <details>
         <summary>Run #{audit.id} · {audit.tools.length} calls · {audit.input_tokens + audit.output_tokens} tokens</summary>
         <h4>Incident evidence</h4>

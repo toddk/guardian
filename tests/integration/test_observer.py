@@ -1,5 +1,6 @@
 import time
 import tomllib
+import traceback
 from pathlib import Path
 
 import httpx
@@ -11,7 +12,7 @@ from sqlalchemy import text
 from guardian.api import create_app
 from guardian.collectors import Neighbor
 from guardian.collectors.fixture import Fixtures
-from guardian.config import Settings
+from guardian.config import Settings, load
 from guardian.storage import database, persist
 from guardian.worker import run_once
 
@@ -26,6 +27,16 @@ def migrate(engine):
 def client(settings, engine):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, engine)),
                              base_url="http://localhost")
+
+
+@pytest.mark.parametrize("content", ["token: private", "mode: live\ntoken: private", "token: [private"])
+def test_invalid_config_traceback_hides_values(tmp_path, monkeypatch, content):
+    path = tmp_path / "config.yaml"
+    path.write_text(content)
+    monkeypatch.setenv("GUARDIAN_CONFIG", str(path))
+    with pytest.raises(ValueError, match="Invalid Guardian configuration") as info:
+        load()
+    assert "private" not in "".join(traceback.format_exception(info.value))
 
 
 @pytest.mark.anyio

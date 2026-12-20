@@ -23,6 +23,16 @@ checks the incident recovers independently. A new manual investigation
 can include the recovery evidence. A run's original assessment stays in
 its audit record.
 
+### Ask about this run
+
+Expand a run with a probe history lookup. Select a question about failed
+checks, DNS replies or HTTPS response times. The dashboard uses the last
+successful `get_probe_history` call from that run, up to 12 samples from the
+hour before the lookup. Match the cited IDs to the tool results below.
+Skipped checks do not count as attempts. A later investigation can cover
+a different time window from the original incident. These three questions
+run entirely in the tab and cannot request probes or contact a model.
+
 To enable the manual button in native mode, set `GUARDIAN_ADMIN_TOKEN` in
 the API process environment before starting it. Use a separate, random
 management token of at least 32 ASCII characters. Generate one with

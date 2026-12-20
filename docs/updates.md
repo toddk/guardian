@@ -307,6 +307,39 @@ For host service changes, re-run the reviewed installer while the timer is stopp
 
 ## 4. Recovery rehearsal
 
+Start with a disposable database on a development machine after building
+the frontend. From the project root run
+
+```sh
+uv run --locked pytest -q tests/integration/test_operations.py tests/integration/test_release.py tests/unit/test_updates.py
+```
+
+The offline tests use synthetic releases, temporary SQLite files, the
+in-process API and mocked Docker, registry and ntfy calls. They exercise
+first install, two builds, retention, rollback, restoration, restart and
+credential redaction. Check that the dashboard tests ran without skips.
+
+### Owner check on a clean ARM64 host
+
+Use a separate disposable Pi or a spare boot disk with empty managed
+storage. Keep the existing live Pi running. Follow the new installation
+instructions in section 3 with `GUARDIAN_MODE=fixture`. Confirm `uname -m`
+reports `aarch64`. Check the dashboard's simulated-data label and compare
+the displayed build and API build against the accepted run.
+
+```sh
+sudo jq -e 'select(.mode == "fixture" and .pending == null) | .current.run' /var/lib/guardian/state.json
+curl -fsS http://127.0.0.1:8000/api/v1/overview | jq '{mode,build,collectors}'
+```
+
+Rehearse [backup and restoration](#managed-backups) while still on the first
+release. Check that the earlier samples survive and new readings appear.
+If alerts are enabled, run the [private notification test](#private-notification-test).
+Record the build numbers, readiness, history and alert outcomes without
+copying inventory or secrets.
+
+### Roll back a signed release
+
 On a disposable fixture installation, deploy two successive successful main
 runs. Verify that the digest and run increase in `/var/lib/guardian/state.json`,
 samples persist, the UI is reachable only locally and the journal shows both
@@ -341,3 +374,79 @@ pages and checks the old version against fresh samples. The high-water mark
 prevents automatic downgrade. If GitHub is unavailable the existing stack
 continues running. Host OS, Docker, Cosign and updater security patches remain
 separate administrative responsibilities.
+
+### Managed backups
+
+These commands require the updated **host** updater. A signed image update
+alone leaves `/opt/guardian/update.py` unchanged. To install the reviewed
+host changes, pause the update timer, wait for the service to be inactive,
+run `sudo deploy/install.sh` from the checkout, then resume the timer if
+it was enabled. Keep the existing mode and environment file.
+
+Use this helper in the Pi SSH session. It reads the existing root-only
+settings without putting credentials on the command line.
+
+```sh
+guardian_maintenance() {
+  sudo systemd-run --quiet --wait --pipe --working-directory=/opt/guardian \
+    -p EnvironmentFile=/etc/guardian/update.env -p UMask=0077 \
+    /usr/bin/python3 -I /opt/guardian/update.py "$@"
+}
+guardian_maintenance --backup
+```
+
+The backup uses SQLite's online backup API, including committed WAL pages.
+It requires a current release and no pending operation. If an update holds
+the lock, wait for it to finish. Record the printed path under
+`/var/lib/guardian/manual-<run>-<timestamp>`. Keep the entire directory,
+including `release.json`, private. The checksum detects accidental changes.
+Only restore copies from trusted storage. Back up configuration and secrets
+separately. Keep an encrypted copy off the Pi. Manual backups persist until
+you remove them, independently of hourly retention and automatic snapshot
+rotation. Monitor free space.
+
+**Restoring discards all later measurements and edits.** It can also bring
+back enabled monitors and pending investigation jobs. Check the current
+network authorization and cloud settings before restoring. Use this only
+for a backup of the **currently accepted image** on the same installation.
+For an image change, use the paired rollback procedure above.
+
+1. Stop the timer and wait for `guardian-update.service` to be inactive.
+   Make a separate backup of the current data if available.
+2. Set `backup_name` to the saved directory's basename. Leave out the path.
+   Confirm the name and expected data loss before running the restore.
+
+```sh
+guardian_maintenance --restore-backup-and-discard-new-data "${backup_name:?set the saved directory name}"
+curl -fsS http://127.0.0.1:8000/readyz
+sudo jq '{run: .current.run, highest, pending, failed}' /var/lib/guardian/state.json
+```
+
+3. Check for fresh samples, the expected earlier history, an unchanged
+   release and no pending operation. Resume the timer if previously enabled.
+   If startup fails, leave the timer stopped and preserve the journal and
+   snapshot. The next updater run retries pending recovery before polling.
+
+The updater checks the image metadata, checksum, SQLite structure, references
+and migration revision before stopping the stack. After replacement it runs
+migrations and checks readiness and new collector samples. With both the
+updated host and image installed, it also compares the API build with the
+expected run. Existing pre-upgrade snapshots without checksums still receive
+the database checks.
+
+### Private notification test
+
+Only if you want push alerts, configure `GUARDIAN_NTFY_URL` and
+`GUARDIAN_NTFY_TOKEN` in `/etc/guardian/update.env` with mode 0600. Use
+a private HTTPS topic with one path segment, without embedded credentials,
+query parameters or fragments. Subscribe privately and use the helper above.
+
+```sh
+guardian_maintenance --test-notification
+```
+
+Expect **Guardian update notification test** on the subscriber. A zero
+exit status means the server accepted the request. Confirm receipt
+separately. The test leaves the stack and journal untouched. Redirects
+and non-2xx responses fail the test. Delivery failures during ordinary
+updates do not change the deployment outcome.

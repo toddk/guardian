@@ -135,7 +135,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             if db.scalar(text("SELECT version_num FROM alembic_version")) != "004":
                 raise HTTPException(503, "migration_required")
             for table in ("devices", "device_observations", "device_checks", "device_changes",
-                          "probe_results", "incidents", "baselines",
+                          "probe_results", "network_events", "incidents", "baselines",
+                          "hourly_metrics", "rule_state",
                           "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         jobs = freshness()

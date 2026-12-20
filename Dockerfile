@@ -45,4 +45,4 @@ RUN ping -V
 ARG GUARDIAN_BUILD=""
 LABEL guardian.run="${GUARDIAN_BUILD}"
 ENV GUARDIAN_BUILD="${GUARDIAN_BUILD}"
-CMD ["uvicorn", "guardian.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "guardian.api:create_app", "--factory", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]
