@@ -12,10 +12,11 @@ import {
 } from "./data.ts";
 import { Inventory } from "./Inventory.tsx";
 import { Services } from "./Services.tsx";
+import { Administration, SignedIn } from "./Administration.tsx";
+import { clock, configureDisplay } from "./data.ts";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
 
-const clock = (date: string) => new Date(date).toLocaleTimeString();
 const key = (probe: Probe) => probe.probe_type + "/" + probe.target;
 const order = ["gateway", "dns", "https"];
 const pageSize = 20;
@@ -102,6 +103,8 @@ function History({ points }: { points: Probe[] }) {
 }
 
 function App() {
+  const [settings, open] = useState(false);
+  const [revision, refresh] = useState(0);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState("");
   const [snapshot, setSnapshot] = useState<{
@@ -123,6 +126,7 @@ function App() {
           read<Probe[]>("metrics"),
         ]);
         if (active) {
+          configureDisplay(data);
           setSnapshot({ data, devices, samples });
           setFailed(false);
         }
@@ -136,7 +140,7 @@ function App() {
       active = false;
       clearTimeout(timer);
     };
-  }, [page]);
+  }, [page, revision]);
   if (!snapshot)
     return (
       <main>
@@ -166,16 +170,24 @@ function App() {
               />
             </svg>
             <span>
-              Guardian{" "}
+              {data.appliance || "Guardian"}{" "}
               <small>{buildLabel(data)}</small>
             </span>
           </strong>
           <b>
             {data.mode === "fixture" ? "Fixture data · simulated" : "Live data"}
           </b>
+          <button aria-expanded={settings} onClick={() => open(!settings)}>
+            {settings ? "Close settings" : data.signed_in ? "Settings · Admin" : "Settings"}
+          </button>
         </div>
       </header>
       <main>
+        {settings && <Administration data={data} refresh={() => refresh(n => n+1)} />}
+        {!settings && !data.signed_in && <div className="row setup">
+          <span>{data.enrolled ? "Sign in to manage Guardian." : "Set up an administrator to manage services, devices and settings."}</span>
+          <button onClick={() => open(true)}>{data.enrolled ? "Sign in" : "Set up Guardian"}</button>
+        </div>}
         <div className="row">
           <h1>Network overview</h1>
           <span className="state" role="status">
@@ -219,9 +231,11 @@ function App() {
             )}
           </section>
         </div>
-        <Services data={data} />
-        <Incidents data={data} />
-        <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
+        <SignedIn.Provider value={data.signed_in}>
+          <Services data={data} />
+          <Incidents data={data} />
+          <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
+        </SignedIn.Provider>
         <footer>
           <strong>Collectors</strong>
           {data.collectors.map((c) => (

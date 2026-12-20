@@ -39,11 +39,13 @@ dependencies, host routing and operating system.
   saves evidence under incident retention, including local addresses.
   The investigator receives minimized records and can only submit findings
   for that snapshot. Peer replies and timing can still reveal patterns.
-- **Manual actions.** The HTTPS proxy permits investigation POST and device
-  PATCH requests only on specific paths from the configured Origin. It replaces browser login credentials
-  with the separately supplied management bearer token before forwarding
-  to loopback. The API checks the token and records manual jobs and device edits. The shared
-  login cannot identify individual users. Keep request header logging off.
+- **Manual actions.** The HTTPS proxy limits POST and PATCH to approved paths
+  and the configured origin. It strips Basic credentials. The API requires
+  an [owner session](administration.md) and dashboard header for browser edits.
+  Legacy tokens still authorize device, service and investigation actions.
+  The shared account cannot identify individual users. Keep request header logging off.
+  Protect backups as credentials. Restoring one can restore an old password
+  verifier and an enrollment code digest until its original expiry.
 - **Service destinations.** Authenticated operators may authorize additional
   public hostnames for [service monitoring](services.md). The worker binds
   the configured source address, rejects mixed or private answers, pins the

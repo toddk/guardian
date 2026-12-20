@@ -33,7 +33,8 @@ Skipped checks do not count as attempts. A later investigation can cover
 a different time window from the original incident. These three questions
 run entirely in the tab and cannot request probes or contact a model.
 
-To enable the manual button in native mode, set `GUARDIAN_ADMIN_TOKEN` in
+For manual requests, [sign in through Settings](administration.md).
+For legacy token access in native mode, set `GUARDIAN_ADMIN_TOKEN` in
 the API process environment before starting it. Use a separate, random
 management token of at least 32 ASCII characters. Generate one with
 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` in a private
@@ -104,7 +105,7 @@ Open the dashboard via [LAN HTTPS](lan-access.md) or the SSH tunnel. Expand a pa
 incident or device observation and request a simulation. New open incidents
 are queued automatically. Older incidents and informational device notices
 require a manual request. Set `agent_auto: false` for manual requests only.
-A missing API token disables manual requests while automatic jobs still run.
+Without an API token, manual requests require an administrator session.
 
 ## Optional cloud model
 
@@ -194,7 +195,7 @@ available and follow the usual incident tool policy.
   Credentials omitted or a model outage leave monitoring independent.
 - The API port stays on loopback. The [optional HTTPS proxy](lan-access.md)
   requires a separate dashboard login. Local readers can view sanitized run
-  history. The POST requires a bearer token and a UUID `Idempotency-Key`.
+  history. The POST requires an administrator session or bearer token plus a UUID `Idempotency-Key`.
   Retry an uncertain request with the same UUID. Concurrent new requests
   return 409, and additional manual jobs for the same incident within
   60 seconds return 429. The API never returns the management token.

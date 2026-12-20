@@ -401,6 +401,36 @@ footer span {
 .services .comparison > div { padding: 7px 0; border-bottom: 1px solid #dce6e8; }
 .services [role=alert], .services #remove-service { color: #914009; }
 .services .assessment:not(:empty) { background: #fff5df; padding: 10px; border-radius: 8px; }
+header button { color: #dcf6ec; background: transparent; border-color: #558086; }
+.setup, .administration { margin-top: 20px; }
+.setup { background: #e0f3ed; padding: 12px 18px; border-radius: 12px; }
+.administration .preferences {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 190px minmax(0,1fr);
+  gap: 24px;
+}
+.administration h3 { margin: 10px 0; }
+.administration nav { display: flex; flex-direction: column; gap: 5px; }
+.administration nav button, .administration nav a {
+  padding: 10px 12px; font-size: 14px; color: #18545a; border: none; text-align: left;
+}
+.administration nav button[aria-pressed=true] { background: #e0f3ed; font-weight: 600; }
+.administration form { max-width: 650px; }
+.administration label { display: block; margin: 14px 0; font-size: 14px; }
+.administration input:not([type=checkbox]), .administration select {
+  display: block; width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #a3b9bf;
+  border-radius: 7px; background: white; color: inherit;
+}
+.administration code { display: block; overflow-wrap: anywhere; padding: 12px; background: #eff4f6; }
+.administration small { margin: 6px 0; overflow-wrap: anywhere; }
+.administration [role=status]:empty { display: none; }
+.administration .primary { background: #096052; color: white; margin: 6px 8px 0 0; }
+.administration .numbers { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 12px; }
+@media (max-width: 700px) {
+  .administration .preferences { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .administration nav { flex-direction: row; flex-wrap: wrap; }
+}
 .diagnostics label { font-size: 13px; }
 .diagnostics select { display: inline-block; margin: 0; }
 .comparison {

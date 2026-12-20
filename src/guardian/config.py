@@ -19,6 +19,12 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     mode: Literal["fixture", "live"] = "fixture"
     data_dir: Path = Path("data")
+    appliance: str = Field(default="Guardian", min_length=1, max_length=48)
+    timezone: str = Field(default="", max_length=80)
+    clock_24h: bool = Field(default=False, strict=True)
+    device_alerts_enabled: bool = Field(default=True, strict=True)
+    service_alerts_enabled: bool = Field(default=True, strict=True)
+    agent_model: str = Field(default="", pattern=r"^[a-zA-Z0-9._-]{0,80}$")
     gateway_seconds: int = Field(default=30, ge=5, le=3600)
     external_seconds: int = Field(default=60, ge=10, le=3600)
     inventory_seconds: int = Field(default=300, ge=10, le=86400)

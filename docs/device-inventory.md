@@ -60,7 +60,8 @@ set all three switches to false.
 
 ### 3. Enable editing
 
-Skip this step if you already use a management token for investigations.
+Skip token setup if you [sign in through Settings](administration.md)
+or already use a management token for investigations.
 For a read-only installation, skip this step and omit `-f deploy/agent.yaml`
 in step 4. Device editing works with the investigator disabled.
 
@@ -127,7 +128,7 @@ SSH tunnel users can skip this step.
 2. Enter a friendly name such as **Peloton Bike**, an optional label such as
    **Home gym**, and a trust status.
    Trust labels are local notes. They have no effect on network access.
-3. Select **Monitor replies**, enter the management token and save. Check
+3. Select **Monitor replies**, enter a token if prompted and save. Check
    the next inventory round for **Replied**. The panel includes paginated
    address history, reachability checks and device edits.
 4. Optionally enable desktop alerts for this tab and grant browser permission.

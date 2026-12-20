@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 from guardian.api.auth import authorize
 from guardian.collectors.discovery import MAX_WATCHES
 from guardian.config import Settings
+from guardian.preferences import effective
 
 Trust = Literal["approved", "unknown", "ignored"]
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -131,6 +132,7 @@ def register_devices(app: FastAPI, store: Engine, config: Settings, token: str) 
     @app.patch("/api/v1/devices/{device_id}")
     def edit(device_id: int, update: Edit, request: Request) -> Device:
         authorize(request, token)
+        current_settings = effective(store, config)
         if not 0 < device_id < 2**63:
             raise HTTPException(404, "device_not_found")
         fields = update.model_dump(exclude_none=True)
@@ -146,7 +148,7 @@ def register_devices(app: FastAPI, store: Engine, config: Settings, token: str) 
             changed = any(current[k] != v for k, v in fields.items())
             if current["monitored"] != params["monitored"]:
                 if params["monitored"]:
-                    if not config.monitoring:
+                    if not current_settings.monitoring:
                         raise HTTPException(403, "monitoring_disabled")
                     count = db.scalar(text("SELECT count(*) FROM devices WHERE monitored=1"))
                     if count is not None and count >= MAX_WATCHES:

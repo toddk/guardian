@@ -10,10 +10,11 @@ from sqlalchemy import Connection, Engine, text
 
 from guardian.agent.queue import enqueue
 from guardian.agent.schema import Findings
-from guardian.api.auth import admin_token, authorize
+from guardian.api.auth import admin_token, authorize, signed_in
 from guardian.config import Settings
 from guardian.diagnostics import EvidenceUnavailable, Report, diagnose
 from guardian.engine import Rule, record
+from guardian.preferences import effective
 
 
 class Queued(BaseModel):
@@ -98,18 +99,23 @@ def job_history(db: Connection, limit: int, offset: int, *, incident_id: int | N
     return jobs
 
 
-def register_investigations(app: FastAPI, store: Engine, config: Settings) -> None:
+def register_investigations(app: FastAPI, store: Engine, base: Settings) -> None:
     token = admin_token()
-    enabled = config.agent_provider != "disabled" and bool(token)
+
+    def access(request: Request) -> tuple[Settings, bool]:
+        config = effective(store, base)
+        return config, config.agent_provider != "disabled" and (bool(token) or signed_in(request))
 
     @app.get("/api/v1/devices/{device_id}/diagnostics", response_model_exclude_none=True)
     def diagnostics(device_id: int, check_id: Annotated[int | None, Query(ge=1, lt=2**63)] = None) -> Report:
+        config = effective(store, base)
         with store.connect() as db:
             db.exec_driver_sql("BEGIN")
             return report_for(db, config, device_id, check_id)
 
     @app.get("/api/v1/devices/{device_id}/investigations")
-    def device_history(device_id: int, limit: Limit = 5, offset: Offset = 0) -> Investigations:
+    def device_history(request: Request, device_id: int, limit: Limit = 5, offset: Offset = 0) -> Investigations:
+        config, enabled = access(request)
         with store.connect() as db:
             if not 0 < device_id < 2**63 or not db.scalar(
                 text("SELECT id FROM devices WHERE id=:id"), {"id": device_id}
@@ -121,6 +127,7 @@ def register_investigations(app: FastAPI, store: Engine, config: Settings) -> No
     @app.post("/api/v1/devices/{device_id}/investigate", status_code=202)
     def review(device_id: int, check_id: CheckID, request: Request,
                idempotency_key: Annotated[UUID, Header()]) -> Queued:
+        config, enabled = access(request)
         if not enabled:
             raise HTTPException(403, "manual_investigations_disabled")
         authorize(request, token)
@@ -157,6 +164,7 @@ def register_investigations(app: FastAPI, store: Engine, config: Settings) -> No
     @app.post("/api/v1/incidents/{incident_id}/investigate", status_code=202)
     def investigate(incident_id: int, request: Request,
                     idempotency_key: Annotated[UUID, Header()]) -> Queued:
+        config, enabled = access(request)
         if not enabled:
             raise HTTPException(403, "manual_investigations_disabled")
         authorize(request, token)
@@ -188,7 +196,8 @@ def register_investigations(app: FastAPI, store: Engine, config: Settings) -> No
                                          str(idempotency_key)))
 
     @app.get("/api/v1/incidents/{incident_id}/investigations")
-    def history(incident_id: int, limit: Limit = 5, offset: Offset = 0) -> Investigations:
+    def history(request: Request, incident_id: int, limit: Limit = 5, offset: Offset = 0) -> Investigations:
+        config, enabled = access(request)
         with store.connect() as db:
             if not 0 < incident_id < 2**63:
                 raise HTTPException(404, "incident_not_found")

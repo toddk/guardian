@@ -16,6 +16,7 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail 'Python 3.
 docker compose version
 install -d -m 0755 /opt/guardian /etc/guardian
 install -d -m 0700 /var/lib/guardian
+install -d -m 0755 /var/lib/guardian/status
 install -d -m 0700 -o 10001 -g 10001 /var/lib/guardian/data
 install -m 0644 compose.yaml live.yaml agent.yaml update.py /opt/guardian/
 install -m 0644 guardian-update.service guardian-update.timer guardian-adopt.service /etc/systemd/system/

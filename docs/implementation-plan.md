@@ -139,6 +139,17 @@ image to use the new maintenance commands.
 
 [Configuration and upgrade](services.md)
 
+## 4.6. Settings and administration
+
+- [x] Add migration 006, local owner enrollment, recovery and expiring sessions.
+- [x] Support signed-in service, device and investigation actions alongside legacy tokens.
+- [x] Persist validated preferences and pick them up in the API and single worker.
+- [x] Show storage, collector health, host snapshot metadata and recent administrator activity.
+- [x] Exercise upgrade, restart, access control and sensitive changes with synthetic data.
+- [ ] Rehearse the signed upgrade, proxy refresh, browser setup and recovery on ARM64.
+
+[Administrator setup and upgrade](administration.md)
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

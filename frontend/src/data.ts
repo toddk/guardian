@@ -16,6 +16,13 @@ type LatestProbe = Probe & {
   p95_ms: number | null;
 };
 export type Overview = {
+  enrolled: boolean;
+  signed_in: boolean;
+  appliance: string;
+  timezone: string;
+  clock_24h: boolean;
+  device_alerts_enabled: boolean;
+  service_alerts_enabled: boolean;
   version: string;
   build: number | null;
   mode: "fixture" | "live";
@@ -84,8 +91,20 @@ export function series(samples: Probe[], selected: Probe) {
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 
+let display: Intl.DateTimeFormatOptions = {};
+export function configureDisplay(data: Pick<Overview, "timezone" | "clock_24h">) {
+  display = data.clock_24h ? { hourCycle: "h23" } : {};
+  if (data.timezone) {
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: data.timezone });
+      display.timeZone = data.timezone;
+    } catch { /* Use browser time when this browser lacks the selected zone. */ }
+  }
+}
+export const clock = (date: string) => new Date(date).toLocaleTimeString(undefined, display);
 export const stamp = (date: string) =>
   new Date(date).toLocaleString(undefined, {
+    ...display,
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -134,7 +153,8 @@ export function serviceAssessment(readings: {source: string; status: string}[], 
   return "";
 }
 
-export function managementHeaders(protocol: string, token: string) {
+export function managementHeaders(protocol: string, token: string): Record<string, string> {
+  if (!token) return { "X-Guardian-Action": "dashboard" };
   // On the LAN, the browser uses Authorization for the HTTPS proxy login.
   const name = protocol === "https:" ? "X-Guardian-Authorization" : "Authorization";
   return { [name]: "Bearer " + token };

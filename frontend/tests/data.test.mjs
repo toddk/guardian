@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { serviceAssessment } from "../src/data.ts";
+import { clock, configureDisplay } from "../src/data.ts";
+
+test("session edits use the dashboard header without a bearer token", () => {
+  assert.deepEqual(managementHeaders("https:", ""), { "X-Guardian-Action": "dashboard" });
+  assert.deepEqual(investigationHeaders("http:", "", "uuid"),
+    { "X-Guardian-Action": "dashboard", "Idempotency-Key": "uuid" });
+});
+
+test("appliance time preferences only affect display", () => {
+  configureDisplay({ timezone: "UTC", clock_24h: true });
+  assert.match(clock("2026-12-20T14:38:00Z"), /14:38/);
+  configureDisplay({ timezone: "", clock_24h: false });
+});
 
 test("service disruptions and local health remain independent", () => {
   const data = {

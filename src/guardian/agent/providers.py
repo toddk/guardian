@@ -139,8 +139,8 @@ def sdk() -> tuple[Any, Any]:
 
 
 class OpenAIProvider:
-    def __init__(self) -> None:
-        model = os.getenv("GUARDIAN_MODEL", "")
+    def __init__(self, model: str = "") -> None:
+        model = model or os.getenv("GUARDIAN_MODEL", "")
         self.model = model if re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", model) else "unconfigured"
         self.input_tokens = 0
         self.output_tokens = 0

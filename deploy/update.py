@@ -60,6 +60,7 @@ def verify_snapshot(path: Path, expected: str | None = None) -> None:
             "003": ("jobs", "agent_runs", "tool_executions"),
             "004": ("device_changes", "device_checks"),
             "005": ("services", "service_devices", "service_checks", "service_changes"),
+            "006": ("administrator", "admin_events"),
         }
         revisions = db.execute("SELECT version_num FROM alembic_version").fetchall()
         if len(revisions) != 1 or revisions[0][0] not in tables:
@@ -185,6 +186,27 @@ class Deployment:
             os.fsync(out.fileno())
         temp.replace(self.file)
         sync_path(self.root)
+        self.publish_status()
+
+    def publish_status(self) -> None:
+        """Only non-sensitive metadata crosses the read-only API mount."""
+        directory = self.root / "status"
+        if not directory.is_dir():
+            return
+        try:
+            backups = [d.stat().st_mtime for d in self.root.iterdir()
+                       if re.fullmatch(r"(backup-[0-9]+|manual-[0-9]+-[0-9]+)", d.name)
+                       and (d / f"{self.mode}.sqlite3").is_file()
+                       and (not d.name.startswith("manual-") or (d / "release.json").is_file())]
+            status = {"run": (self.state["current"] or {}).get("run"),
+                      "pending": bool(self.state.get("pending")), "failed": bool(self.state.get("failed")),
+                      "last_backup": max(backups, default=None), "recorded": time.time()}
+            temp = directory / "status.tmp"
+            temp.write_text(json.dumps(status))
+            temp.chmod(0o644)
+            temp.replace(directory / "status.json")
+        except OSError:
+            print("Could not refresh dashboard deployment status", file=sys.stderr)
 
     def compose(self, release: dict, *args: str, timeout: int = 180) -> str:
         files = ["-f", "compose.yaml"]
@@ -350,6 +372,7 @@ class Deployment:
         sync_path(manifest)
         sync_path(target)
         sync_path(self.root)
+        self.publish_status()
         return target
 
     def restore_current(self, name: str) -> None:

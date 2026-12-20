@@ -12,6 +12,7 @@ from guardian.collectors import Collector, Probe, Watch
 from guardian.collectors.fixture import Fixtures
 from guardian.collectors.live import LiveCollector
 from guardian.config import Settings, load
+from guardian.preferences import effective
 from guardian.storage import database, persist
 from guardian.storage.devices import watches
 from guardian.storage.retention import expire
@@ -37,6 +38,7 @@ async def run_once(engine: Engine, collector: Collector, job: str,
 
 async def schedule(settings: Settings, engine: Engine, collector: Collector,
                    tasks: asyncio.TaskGroup | None = None) -> None:
+    base = settings
     intervals = settings.intervals
     if settings.live and not settings.live.discovery:
         del intervals["inventory"]
@@ -49,6 +51,18 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector,
         job = min(due, key=due.__getitem__)
         await asyncio.sleep(max(0.0, min(due[job], maintenance_due, service_due) - time.monotonic()))
         if tasks and time.monotonic() >= service_due:
+            updated = effective(engine, base)
+            if updated != settings:
+                if updated.live != settings.live or updated.timeout_seconds != settings.timeout_seconds:
+                    collector = build_collector(updated, engine)
+                settings = updated
+                intervals = settings.intervals
+                if settings.live and not settings.live.discovery:
+                    del intervals["inventory"]
+                now = time.monotonic()
+                due = {k: min(due.get(k, now), now + seconds) for k, seconds in intervals.items()}
+                failures = {k: failures.get(k, 0) for k in intervals}
+                job = min(due, key=due.__getitem__)
             if active is None or active.done():
                 active = tasks.create_task(poll(engine, settings))
             service_due = time.monotonic() + 5
@@ -66,8 +80,7 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector,
 async def serve(settings: Settings, engine: Engine, collector: Collector) -> None:
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(schedule(settings, engine, collector, tasks))
-        if settings.agent_provider != "disabled":
-            tasks.create_task(consume(engine, settings))
+        tasks.create_task(consume(engine, settings))
 
 
 def build_collector(settings: Settings, engine: Engine) -> Collector:
