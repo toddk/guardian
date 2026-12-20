@@ -201,3 +201,35 @@ async def test_private_dashboard_and_proxy_guard(store):
         assert (await api.post(ADMIN+"logout")).status_code == 204
         assert (await api.get(ADMIN+"verify")).status_code == 401
         assert (await api.get("/api/v1/overview")).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_local_investigation_consent_and_persistence(store, scope):
+    base = Settings(mode="live", live=scope)
+    async with client(create_app(base, store)) as api:
+        assert (await enroll(api, issue(store))).status_code == 204
+        changes = {"agent_provider": "ollama", "ollama_model": "qwen3:4b",
+                   "ollama_host": "192.168.1.50", "agent_auto": False}
+        edit = {"revision": 0, "changes": changes, "password": PASSWORD}
+        for host in ("", "localhost", "http://192.168.1.50", "192.168.1.1", "192.168.1.255",
+                     "192.168.2.50", "127.0.0.1", "169.254.169.254", "8.8.8.8"):
+            invalid = dict(edit, changes=dict(changes, ollama_host=host))
+            assert (await api.post(PANEL, json=invalid)).status_code == 422
+        for model in ("", "model:cloud", "qwen3:8b-cloud", "model@ollama.com", "../test"):
+            invalid = dict(edit, changes=dict(changes, ollama_model=model))
+            assert (await api.post(PANEL, json=invalid)).status_code == 422
+        assert (await api.post(PANEL, json=dict(edit, password=""))).status_code == 401
+        denied = await api.post(PANEL, json=dict(edit, authorize_cloud=True))
+        assert denied.status_code == 403 and denied.json()["error"] == "confirm_ollama"
+        assert (await api.post(PANEL, json=dict(edit, authorize_ollama=True))).status_code == 204
+        assert effective(store, base).ollama_host == "192.168.1.50"
+        assert effective(store, base).agent_provider == "ollama"
+        assert effective(store, base).ollama_model == "qwen3:4b"
+        moved = Settings(mode="live", live=scope.model_copy(update={"interface": "eth1"}),
+                         agent_provider="openai")
+        assert effective(store, moved).agent_provider == "disabled"
+        assert not effective(store, moved).ollama_host
+        change = dict(edit, revision=1, changes={"agent_provider": "openai"}, authorize_ollama=True)
+        assert (await api.post(PANEL, json=change)).status_code == 403
+    with pytest.raises(ValueError):
+        Settings(agent_provider="ollama", ollama_host="192.168.1.50")

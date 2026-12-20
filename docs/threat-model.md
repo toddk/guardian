@@ -28,6 +28,13 @@ dependencies, host routing and operating system.
   data directory access. SQLite is unencrypted. Evidence snapshots can
   include IPs, MACs and labels after individual raw observations expire.
   [Retention](incidents.md#history-and-retention) excludes backups.
+- **Local inference.** A [LAN Ollama server](ollama.md) receives minimized
+  evidence only after it reports cloud disabled. The worker binds to the
+  approved interface address and uses a fixed port and two fixed paths.
+  Plain HTTP provides no server authentication or confidentiality. A host
+  impersonating the laptop can lie about cloud status, observe evidence
+  or fabricate results. Use a trusted network, stable laptop address and
+  source-restricted firewall. Treat model decisions as untrusted.
 - **Browser and local access.** The API stays on loopback with host checks.
   Dashboard reads require an owner session even on loopback. UI text uses React escaping.
   Use SSH or the [optional HTTPS proxy](lan-access.md). The proxy restricts

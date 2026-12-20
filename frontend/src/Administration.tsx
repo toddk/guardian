@@ -20,6 +20,7 @@ const errors: Record<string, string> = {
   login_required: "Session expired. Sign in again.",
   settings_changed: "Settings changed elsewhere. Reopen Settings before saving.",
   confirm_network: "Confirm authorization for network targets and discovery.",
+  confirm_ollama: "Confirm permission to send minimized evidence to the local Ollama server.",
   confirm_cloud: "Confirm cloud use and possible charges.",
   confirm_expiry: "Confirm that older records may be removed.",
   invalid_settings: "Check the time zone, targets and intervals. Active discovery needs inventory collection every 60 seconds or longer.",
@@ -101,6 +102,7 @@ type SettingsProps = { data: Overview; refresh: () => void; close: () => void };
 function Preferences({ data, refresh, close }: SettingsProps) {
   const [panel, load] = useState<Panel>();
   const [tab, select] = useState(groups[0]);
+  const [provider, choose] = useState<string>();
   const [message, report] = useState("");
   const [busy, saving] = useState(false);
   const [revision, reload] = useState(0);
@@ -113,6 +115,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
   }, [revision]);
   if (!panel) return <p role="status">{message || "Loading settings…"}</p>;
   const { values, deployment } = panel;
+  const selected = provider ?? values.agent_provider;
   const sensitive = ["Monitoring", "Devices", "Investigations", "Storage"].includes(tab);
   function field(key: string, label: string, min?: number, max?: number) {
     const value = values[key];
@@ -140,12 +143,16 @@ function Preferences({ data, refresh, close }: SettingsProps) {
     try {
       await send("settings", { revision: panel!.revision, changes, password: fields.get("password") ?? "",
         authorize_network: fields.has("network"), authorize_cloud: fields.has("cloud"),
-        confirm_expiry: fields.has("expiry") });
+        authorize_ollama: fields.has("ollama"), confirm_expiry: fields.has("expiry") });
       report("Saved. The worker applies changes between checks.");
+      choose(undefined);
       reload(n => n+1);
       refresh();
-    } catch (err) { report(err instanceof Error ? err.message : "Request failed."); }
-    finally { saving(false); }
+    } catch (err) {
+      if (selected === "ollama" && tab === "Investigations" && err instanceof Error && err.message === errors.invalid_settings)
+        report("Check the laptop IPv4 address, local model tag and budgets. Use a host on the approved subnet other than the gateway.");
+      else report(err instanceof Error ? err.message : "Request failed.");
+    } finally { saving(false); }
   }
   async function notify() {
     try {
@@ -160,7 +167,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
   return <div className="preferences">
     <nav aria-label="Settings sections">
       {groups.map(group => <button key={group} disabled={busy} aria-pressed={tab === group}
-        onClick={() => { select(group); report(""); }}>{group}</button>)}
+        onClick={() => { select(group); choose(undefined); report(""); }}>{group}</button>)}
       <a href="#services" onClick={close}>Manage services ↓</a>
       <a href="#devices" onClick={close}>Manage devices ↓</a>
     </nav>
@@ -207,11 +214,26 @@ function Preferences({ data, refresh, close }: SettingsProps) {
           <small role="status">{test}</small>
         </>}
         {tab === "Investigations" && <>
-          <label>Provider<select name="agent_provider" defaultValue={String(values.agent_provider)}>
+          <label>Provider<select name="agent_provider" value={String(selected)} onChange={e => choose(e.target.value)}>
             <option value="disabled">Disabled</option><option value="fake">Local simulation</option>
-            {panel.interface && <option value="openai">OpenAI</option>}
+            {panel.interface && <option value="ollama">Ollama · Local network</option>}
+            {panel.interface && <option value="openai">OpenAI · Cloud</option>}
           </select></label>
-          {panel.interface && field("agent_model", "Model ID (blank uses the worker default)")}
+          {selected === "openai" && field("agent_model", "Model ID (blank uses the worker default)")}
+          {selected === "ollama" && <fieldset className="local-model">
+            <legend>Local Ollama server</legend>
+            <label>Laptop IPv4 address
+              <input name="ollama_host" required maxLength={15} inputMode="decimal"
+                placeholder="192.168.1.50" defaultValue={String(values.ollama_host)} />
+            </label>
+            <label>Installed model
+              <input name="ollama_model" required maxLength={80} placeholder="qwen3:8b"
+                defaultValue={String(values.ollama_model)} />
+            </label>
+            <small>Use the laptop’s address on the approved subnet. Guardian connects over unencrypted HTTP on port 11434. Restrict access to the Pi.</small>
+            <small>Start Ollama with OLLAMA_NO_CLOUD=1. Guardian checks local-only mode before sending evidence. There is no cloud fallback.</small>
+            <label><input name="ollama" type="checkbox" /> I authorize sending minimized evidence to this laptop via {panel.interface}.</label>
+          </fieldset>}
           {field("agent_auto", "Queue investigations automatically")}
           {field("agent_active_probes", "Allow bounded diagnostic probes")}
           <div className="numbers">
@@ -219,7 +241,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
             {field("agent_seconds", "Run budget (s)", 0.1, 60)}
             {field("agent_token_limit", "Token budget", 1, 100000)}
           </div>
-          {panel.interface && <label><input name="cloud" type="checkbox" /> I authorize sending minimized evidence to OpenAI for cloud investigations. Charges may apply. A worker API key is required.</label>}
+          {selected === "openai" && <label><input name="cloud" type="checkbox" /> I authorize sending minimized evidence to OpenAI for cloud investigations. Charges may apply. A worker API key is required.</label>}
         </>}
         {tab === "Storage" && <>
           <p>{bytes(panel.used_bytes)} database · {bytes(panel.free_bytes)} free on local disk</p>

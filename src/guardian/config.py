@@ -29,7 +29,13 @@ class Settings(BaseModel):
     external_seconds: int = Field(default=60, ge=10, le=3600)
     inventory_seconds: int = Field(default=300, ge=10, le=86400)
     timeout_seconds: float = Field(default=3, ge=0.5, le=8)
-    agent_provider: Literal["disabled", "fake", "openai"] = "disabled"
+    ollama_host: str = Field(default="", max_length=15)
+    ollama_model: str = Field(
+        default="qwen3:8b", max_length=80,
+        pattern=(r"^([a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*"
+                 r"(:[a-zA-Z0-9][a-zA-Z0-9._-]*)?$"),
+    )
+    agent_provider: Literal["disabled", "fake", "openai", "ollama"] = "disabled"
     agent_auto: bool = Field(default=True, strict=True)
     agent_active_probes: bool = Field(default=False, strict=True)
     agent_token_limit: int = Field(default=32000, ge=1, le=100000)
@@ -47,6 +53,14 @@ class Settings(BaseModel):
             raise ValueError("live settings required only in live mode")
         if self.agent_provider == "openai" and self.mode != "live":
             raise ValueError("cloud investigations require live mode")
+        if self.agent_provider == "ollama" and not self.ollama_host:
+            raise ValueError("Ollama requires an authorized laptop address")
+        if self.ollama_host:
+            host = IPv4Address(self.ollama_host)
+            if not self.live or not self.live.permitted(host) or host == self.live.gateway:
+                raise ValueError("Ollama must be on the authorized LAN")
+        if "cloud" in self.ollama_model.lower():
+            raise ValueError("choose a local Ollama model")
         if self.live and self.fixture_outage:
             raise ValueError("fixture outages are disabled in live mode")
         if self.live and self.live.active_inventory and self.inventory_seconds < 60:

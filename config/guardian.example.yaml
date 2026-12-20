@@ -22,6 +22,9 @@ fixture_outage: false
 #   mdns: false
 #   monitoring: false
 # See docs/investigations.md before enabling. Use fake for an offline demo.
+# For local inference in live mode see docs/ollama.md or use Settings.
+# ollama_host: "192.168.1.50"
+# ollama_model: "qwen3:8b"
 agent_provider: disabled
 agent_auto: true
 agent_active_probes: false

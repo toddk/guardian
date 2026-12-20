@@ -1,9 +1,10 @@
 # Investigating incidents
 
 Guardian keeps collecting measurements and evaluating deterministic rules
-with investigations disabled. Choose **fake** for a local rehearsal or
-**openai** to send minimized evidence to a configured model. Neither option
-changes router settings, trust decisions or the incident's actual state.
+with investigations disabled. Choose **Local simulation** for a scripted
+rehearsal, [Ollama](ollama.md) for inference on a trusted LAN laptop, or
+**OpenAI** for explicitly authorized cloud inference. These choices leave
+router settings, trust decisions and incident state unchanged.
 
 ## Try an offline investigation
 
