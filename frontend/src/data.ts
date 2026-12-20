@@ -112,11 +112,14 @@ export const stamp = (date: string) =>
     second: "2-digit",
   });
 
+export class SessionExpired extends Error {}
+
 export async function read<T>(path: string): Promise<T> {
   const r = await fetch("/api/v1/" + path, {
     signal: AbortSignal.timeout(6000),
     cache: "no-store",
   });
+  if (r.status === 401) throw new SessionExpired();
   if (!r.ok) throw Error();
   return r.json();
 }
@@ -153,15 +156,12 @@ export function serviceAssessment(readings: {source: string; status: string}[], 
   return "";
 }
 
-export function managementHeaders(protocol: string, token: string): Record<string, string> {
-  if (!token) return { "X-Guardian-Action": "dashboard" };
-  // On the LAN, the browser uses Authorization for the HTTPS proxy login.
-  const name = protocol === "https:" ? "X-Guardian-Authorization" : "Authorization";
-  return { [name]: "Bearer " + token };
+export function managementHeaders(): Record<string, string> {
+  return { "X-Guardian-Action": "dashboard" };
 }
 
-export function investigationHeaders(protocol: string, token: string, key: string) {
-  return { ...managementHeaders(protocol, token), "Idempotency-Key": key };
+export function investigationHeaders(key: string) {
+  return { ...managementHeaders(), "Idempotency-Key": key };
 }
 
 export function availability(d: Device, data: Overview) {

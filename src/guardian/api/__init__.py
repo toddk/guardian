@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardian.api.admin import register_admin
-from guardian.api.auth import admin_token, signed_in
+from guardian.api.auth import admin_token, require_read, signed_in
 from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
 from guardian.api.investigations import register_investigations
@@ -32,6 +32,13 @@ Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
 class Health(BaseModel):
     status: str
+
+
+class Release(BaseModel):
+    mode: str
+    build: int | None
+    complete: bool
+    oldest: datetime | None
 
 
 class Error(BaseModel):
@@ -100,6 +107,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     build_number = os.getenv("GUARDIAN_BUILD")
     build = int(build_number) if build_number else None
     app = FastAPI(title="Guardian", version=version, docs_url=None, redoc_url=None,
+                  openapi_url=None, dependencies=[Depends(require_read)],
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     token = admin_token()
     register_admin(app, store, config, token)
@@ -202,6 +210,19 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                         monitoring=active_config.monitoring, device_edits=bool(token) or authenticated,
                         device_alerts=alerts,
                         incident_count=total, open_incidents=active)
+
+    @app.get("/releasez")
+    def release(request: Request) -> Release:
+        # The updater runs inside the API container without an owner's credentials.
+        info = overview(request, Response())
+        expected = {"gateway", "external"}
+        if info.discovery:
+            expected.add("inventory")
+        complete = ({p.probe_type for p in info.probes} == {"gateway", "dns", "https"}
+                    and {c.job for c in info.collectors} == expected
+                    and all(c.completed_at and not c.stale for c in info.collectors))
+        oldest = min((c.completed_at for c in info.collectors if c.completed_at), default=None)
+        return Release(mode=info.mode, build=build, complete=complete, oldest=oldest)
 
     @app.get("/api/v1/metrics")
     def metrics(probe_type: Literal["gateway", "dns", "https"] | None = None,

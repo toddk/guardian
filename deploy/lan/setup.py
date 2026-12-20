@@ -1,7 +1,6 @@
 """Install the optional HTTPS proxy on a Linux Docker host. Run from a reviewed clone."""
 import argparse
 import errno
-import getpass
 import ipaddress
 import json
 import os
@@ -30,13 +29,11 @@ def lan_address(value: str) -> ipaddress.IPv4Interface:
     return address
 
 
-def render(address: ipaddress.IPv4Interface, hashed: str, port: int = DEFAULT_PORT) -> str:
-    if not re.fullmatch(r"\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}", hashed):
-        raise ValueError("Invalid password hash")
+def render(address: ipaddress.IPv4Interface, port: int = DEFAULT_PORT) -> str:
     template = (HERE / "Caddyfile.template").read_text()
     return (template.replace("@ORIGIN@", f"https://{address.ip}:{port}")
             .replace("@ADDRESS@", str(address.ip))
-            .replace("@SUBNET@", str(address.network)).replace("@HASH@", hashed))
+            .replace("@SUBNET@", str(address.network)))
 
 
 def port_conflict(ip: ipaddress.IPv4Address, port: int) -> str:
@@ -46,7 +43,7 @@ def port_conflict(ip: ipaddress.IPv4Address, port: int) -> str:
 
 def check_port(ip: ipaddress.IPv4Address, port: int) -> None:
     # Bind briefly without listening or sending traffic. Allow an in-place
-    # password change when our current proxy holds the requested address.
+    # upgrade when our current proxy holds the requested address.
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -77,32 +74,41 @@ def check_host(address: ipaddress.IPv4Interface) -> None:
         sys.exit("Address and prefix must match an active interface. Check ip -4 -brief address.")
 
 
-def password_hash() -> str:
-    password = getpass.getpass("New dashboard password (16–72 printable ASCII characters): ")
-    if not (16 <= len(password) <= 72 and password.isascii() and password.isprintable()
-            and password.strip() == password):
-        sys.exit("Use 16–72 printable ASCII characters without leading or trailing spaces.")
-    if password != getpass.getpass("Confirm dashboard password: "):
-        sys.exit("Passwords differ.")
-    return subprocess.check_output([
-        "docker", "run", "--rm", "-i", "--network", "none", "--cap-drop", "ALL",
-        IMAGE, "caddy", "hash-password", "--bcrypt-cost", "12",
-    ], input=password, text=True).strip()
+def installed_port() -> int:
+    current = CONFIG / "Caddyfile"
+    if current.is_file():
+        match = re.search(r"^https://[0-9.]+:([0-9]+) \{", current.read_text(), re.MULTILINE)
+        if match:
+            return int(match[1])
+    return DEFAULT_PORT
+
+
+def require_guardian_login() -> None:
+    # Never replace the Basic auth proxy while the old anonymous API is running.
+    for path, expected in (("admin/session", b"200"), ("admin/verify", b"401"), ("overview", b"401")):
+        result = subprocess.run([
+            "curl", "--disable", "--noproxy", "*", "-s", "--max-time", "3",
+            "-o", "/dev/null", "-w", "%{http_code}", f"http://127.0.0.1:8000/api/v1/{path}",
+        ], check=False, capture_output=True)
+        if result.returncode or result.stdout != expected:
+            sys.exit("Start a Guardian release with single login before updating the proxy. "
+                     "Existing proxy unchanged.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("address", type=lan_address, help="Pi IP/prefix, e.g. 192.168.1.42/24")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT,
-                        help="HTTPS port (default %(default)s)")
+    parser.add_argument("--port", type=int, help="HTTPS port (existing port or 8443)")
     args = parser.parse_args()
-    address, port = args.address, args.port
+    address = args.address
+    port = installed_port() if args.port is None else args.port
     if not 1024 <= port <= 65535:
         parser.error("--port must be between 1024 and 65535")
     check_host(address)
     check_port(address.ip, port)
+    require_guardian_login()
     subprocess.run([*COMPOSE, "build", "--pull"], check=True)
-    config = render(address, password_hash(), port)
+    config = render(address, port)
     CONFIG.parent.mkdir(mode=0o755, exist_ok=True)
     os.umask(0o077)
     CONFIG.mkdir(parents=True, exist_ok=True)
@@ -135,7 +141,7 @@ def main() -> None:
         pending.write_bytes(cert.stdout)
         check = subprocess.run([
             "curl", "--disable", "--noproxy", "*", "-s", "--max-time", "3", "--cacert", str(pending),
-            "-o", "/dev/null", "-w", "%{http_code}", url + "/",
+            "-o", "/dev/null", "-w", "%{http_code}", url + "/api/v1/overview",
         ], check=False, capture_output=True)
         if check.returncode:
             reason = f"curl exited with code {check.returncode} checking {url}."
@@ -144,7 +150,7 @@ def main() -> None:
         else:
             pending.replace(public)
             public.chmod(0o644)
-            print(f"HTTPS login verified at {url} (user guardian). Public certificate: {public}")
+            print(f"Guardian login required at {url}. Public certificate: {public}")
             return
     subprocess.run([*COMPOSE, "stop"], check=True)
     logs = subprocess.run([*COMPOSE, "logs", "--tail=30", "proxy"], check=False, capture_output=True)

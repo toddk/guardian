@@ -329,7 +329,7 @@ the displayed build and API build against the accepted run.
 
 ```sh
 sudo jq -e 'select(.mode == "fixture" and .pending == null) | .current.run' /var/lib/guardian/state.json
-curl -fsS http://127.0.0.1:8000/api/v1/overview | jq '{mode,build,collectors}'
+curl -fsS http://127.0.0.1:8000/releasez | jq '{mode,build,complete,oldest}'
 ```
 
 Rehearse [backup and restoration](#managed-backups) while still on the first

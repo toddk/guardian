@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  SessionExpired,
   baseline,
   buildLabel,
   read,
@@ -12,7 +13,7 @@ import {
 } from "./data.ts";
 import { Inventory } from "./Inventory.tsx";
 import { Services } from "./Services.tsx";
-import { Administration, SignedIn } from "./Administration.tsx";
+import { Administration, Credentials, type Access } from "./Administration.tsx";
 import { clock, configureDisplay } from "./data.ts";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
@@ -103,6 +104,33 @@ function History({ points }: { points: Probe[] }) {
 }
 
 function App() {
+  const [access, setAccess] = useState<Access>();
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    read<Access>("admin/session").then(status => {
+      if (active) setAccess(status);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [retry]);
+  function check() {
+    setAccess(undefined);
+    setFailed(false);
+    setRetry(n => n+1);
+  }
+  if (access?.signed_in) return <Dashboard lock={check} />;
+  return <main className="login">
+    <section className="administration">
+      <h1>Guardian</h1>
+      {access ? <Credentials data={access} refresh={check} /> :
+        failed ? <><p role="alert">Could not reach Guardian.</p><button onClick={check}>Retry</button></> :
+        <p role="status">Checking session…</p>}
+    </section>
+  </main>;
+}
+
+function Dashboard({ lock }: { lock: () => void }) {
   const [settings, open] = useState(false);
   const [revision, refresh] = useState(0);
   const [page, setPage] = useState(0);
@@ -130,13 +158,17 @@ function App() {
           setSnapshot({ data, devices, samples });
           setFailed(false);
         }
-      } catch {
+      } catch (error) {
+        if (active && error instanceof SessionExpired) { lock(); return; }
         if (active) setFailed(true);
       }
       if (active) timer = window.setTimeout(update, 5000);
     }
     update();
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) lock(); };
+    window.addEventListener("pageshow", restore);
     return () => {
+      window.removeEventListener("pageshow", restore);
       active = false;
       clearTimeout(timer);
     };
@@ -177,17 +209,14 @@ function App() {
           <b>
             {data.mode === "fixture" ? "Fixture data · simulated" : "Live data"}
           </b>
-          <button aria-expanded={settings} onClick={() => open(!settings)}>
-            {settings ? "Close settings" : data.signed_in ? "Settings · Admin" : "Settings"}
+          <button aria-haspopup="dialog" onClick={() => open(true)}>
+            Settings
           </button>
         </div>
       </header>
       <main>
-        {settings && <Administration data={data} refresh={() => refresh(n => n+1)} />}
-        {!settings && !data.signed_in && <div className="row setup">
-          <span>{data.enrolled ? "Sign in to manage Guardian." : "Set up an administrator to manage services, devices and settings."}</span>
-          <button onClick={() => open(true)}>{data.enrolled ? "Sign in" : "Set up Guardian"}</button>
-        </div>}
+        {settings && <Administration data={data} refresh={() => refresh(n => n+1)}
+          close={() => open(false)} signOut={lock} />}
         <div className="row">
           <h1>Network overview</h1>
           <span className="state" role="status">
@@ -231,11 +260,9 @@ function App() {
             )}
           </section>
         </div>
-        <SignedIn.Provider value={data.signed_in}>
           <Services data={data} />
           <Incidents data={data} />
           <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
-        </SignedIn.Provider>
         <footer>
           <strong>Collectors</strong>
           {data.collectors.map((c) => (

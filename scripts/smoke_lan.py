@@ -1,5 +1,4 @@
 """Linux CI only. Run the proxy on loopback against a synthetic upstream."""
-import base64
 import ipaddress
 import ssl
 import subprocess
@@ -9,36 +8,40 @@ import time
 from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from unittest.mock import patch
 
 from deploy.lan import setup
 
 IP = "127.0.0.1"
 ORIGIN = "https://127.0.0.1:8443"
 ACTION = "/api/v1/incidents/1/investigate"
-PASSWORD = "synthetic-test-password"
-LOGIN = {"Authorization": "Basic " + base64.b64encode(f"guardian:{PASSWORD}".encode()).decode()}
+LOGIN = {"Cookie": "__Host-guardian=fixture-session"}
 
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         assert self.headers["Host"] == "127.0.0.1:8000"
+        assert self.headers["X-Guardian-HTTPS"] == "1"
         assert not self.headers.get("Authorization")
-        self.send_response(204)
+        if self.path == "/api/v1/admin/verify":
+            valid = self.headers.get("Cookie") == LOGIN["Cookie"]
+            self.send_response(204 if valid else 401)
+        else:
+            self.send_response(204)
         self.end_headers()
 
     def do_PATCH(self):
         assert self.headers["Origin"] == "http://127.0.0.1:8000"
-        assert self.headers["Authorization"] == "Bearer synthetic-admin-token"
+        assert self.headers["Cookie"] == LOGIN["Cookie"]
+        assert not self.headers.get("Authorization")
         self.send_response(200)
         self.end_headers()
 
     def do_POST(self):
         assert self.headers["Origin"] == "http://127.0.0.1:8000"
-        assert self.headers["Idempotency-Key"] == "example"
+        assert self.headers["X-Guardian-Action"] == "dashboard"
         assert "X-Guardian-Authorization" not in self.headers
-        valid = self.headers.get("Authorization") == "Bearer synthetic-admin-token"
-        self.send_response(202 if valid else 401)
+        assert not self.headers.get("Authorization")
+        self.send_response(202)
         self.end_headers()
 
 
@@ -62,19 +65,24 @@ def exercise(container: str) -> None:
         finally:
             conn.close()
 
-    for path in ["/", "/api/v1/devices", "/healthz", "/assets/app.js"]:
+    for path in ["/", "/assets/app.js", "/api/v1/admin/session"]:
+        assert request(path) == 204
+    for path in ["/api/v1/devices", "/api/v1/overview", "/healthz", "/api/v1/admin/settings"]:
         assert request(path) == 401
         assert request(path, LOGIN) == 204
-    assert request(headers={"Authorization": "Basic YTpi"}) == 401
+    assert request("/api/v1/overview", {"Authorization": "Basic YTpi"}) == 401
     assert request(headers={**LOGIN, "X-Forwarded-For": IP}, source="127.0.0.2") == 403
     assert request(headers={**LOGIN, "Host": "other.example"}) != 204
     assert request(headers=LOGIN, method="DELETE") == 405
-    headers = {**LOGIN, "Idempotency-Key": "example"}
+    headers = {"X-Guardian-Action": "dashboard", "Idempotency-Key": "example"}
     assert request(ACTION, headers, method="POST") == 403
     assert request(ACTION, {**headers, "Origin": "https://other.example"}, method="POST") == 403
     headers["Origin"] = ORIGIN
     assert request("/", headers, method="POST") == 403
     assert request(ACTION, headers, method="POST") == 401
+    assert request("/api/v1/admin/login", headers, method="POST") == 202
+    assert request("/api/v1/admin/enroll", headers, method="POST") == 202
+    headers.update(LOGIN)
     headers["X-Guardian-Authorization"] = "Bearer synthetic-admin-token"
     assert request(ACTION, headers, method="POST") == 202
     path = "/api/v1/devices/1"
@@ -101,8 +109,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp, HTTPServer((IP, 8000), Fixture) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         config = Path(tmp) / "Caddyfile"
-        with patch("getpass.getpass", return_value=PASSWORD):
-            config.write_text(setup.render(ipaddress.IPv4Interface(IP + "/32"), setup.password_hash()))
+        config.write_text(setup.render(ipaddress.IPv4Interface(IP + "/32")))
         config.chmod(0o644)
         container = subprocess.check_output([
             "docker", "run", "-d", "--network", "host", "--cap-drop", "ALL", "--read-only",

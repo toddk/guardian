@@ -91,3 +91,15 @@ def authorize(request: Request, token: str) -> None:
     origin = request.headers.get("origin")
     if origin and origin != f"{request.url.scheme}://{request.headers['host']}":
         raise HTTPException(403, "invalid_origin")
+
+
+def require_read(request: Request, response: Response) -> None:
+    """All dashboard reads require an owner session, including on loopback."""
+    response.headers["Cache-Control"] = "no-store"
+    if request.method not in {"GET", "HEAD"}:
+        # Write handlers check the session and origin or a legacy API credential.
+        return
+    if request.url.path in {"/healthz", "/readyz", "/releasez", "/api/v1/admin/session"}:
+        return
+    if not signed_in(request):
+        raise HTTPException(401, "login_required")

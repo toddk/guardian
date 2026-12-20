@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ManagementToken } from "./Administration.tsx";
 import { managementHeaders, read, serviceAssessment, stamp, type Device, type Overview } from "./data.ts";
 
 type Check = {
@@ -43,11 +42,9 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
     const payload = { name: values.get("name"), website: host("website"), provider,
       status_host: host("status_host"), minutes: Number(values.get("minutes")), devices: linked,
       notify_outage: values.has("outage"), notify_recovery: values.has("recovery") };
-    const token = form.querySelector<HTMLInputElement>('[name="token"]');
-    if (token) token.value = "";
     setBusy(true);
     try {
-      const headers = managementHeaders(location.protocol, String(values.get("token") ?? ""));
+      const headers = managementHeaders();
       if (values.has("authorize")) headers["X-Guardian-Authorize"] = "monitor";
       const path = "/api/v1/services" + (item ? "/" + item.id : "") + (remove ? "/remove" : "");
       const response = await fetch(path, {
@@ -58,7 +55,7 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
       if (response.ok) done();
       else if (response.status === 422) report("Check the name, devices and destinations. Enter at least one hostname without a URL, port or path.");
       else if (response.status === 409) report("Guardian supports up to 20 services.");
-      else report("Request denied. Check the management token and LAN proxy configuration.");
+      else report("Request denied. Check the LAN proxy configuration.");
     } catch { report("Could not confirm the change. Refresh before retrying."); }
     finally { setBusy(false); }
   }
@@ -93,7 +90,6 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
     <label><input name="recovery" type="checkbox" defaultChecked={item?.notify_recovery} /> Notify on recovery</label>
     {live && <label><input type="checkbox" name="authorize" required /> I authorize recurring DNS and HTTPS checks for these destinations{provider === "isdown" && " including isdown.app"}.</label>}
     <div className="row">
-      <ManagementToken />
       <button disabled={busy}>Save service</button>
       {item && <button disabled={busy} id="remove-service" formNoValidate>Remove</button>}
       <button type="button" onClick={done}>Cancel</button>
@@ -163,8 +159,7 @@ export function Services({ data }: { data: Overview }) {
     </div>
     {failed && <p role="alert">Service updates unavailable. Displayed results may be stale.</p>}
     {denied && <small role="alert">Notifications unavailable. Review service changes in Incidents.</small>}
-    {!rows.length && !failed && <p>Track website access and provider reports independently.
-      {!data.device_edits && " Open Settings to sign in or create an administrator."}</p>}
+    {!rows.length && !failed && <p>Track website access and provider reports independently.</p>}
     {editor !== undefined && (!editor || item) &&
       <Editor key={editor} item={item} live={data.mode === "live"} done={() => edit(undefined)} />}
     {rows.map(s => <article key={s.id}>

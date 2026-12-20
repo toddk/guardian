@@ -109,11 +109,14 @@ few seconds if the worker is still starting. For errors, run
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8000:127.0.0.1:8000 youruser@guardian.local
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Look for **Fixture data**,
+On the Pi, run `sudo docker compose exec api python -m guardian.enroll` on
+first use. Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter
+the code to create the administrator. Fixture and live databases have
+separate accounts. Look for **Fixture data**,
 four initial devices and five checks. Select the gateway and wait about
 30 seconds for another sample. Closing the tunnel with Ctrl+C leaves
 Guardian running. Reopen it whenever you want the dashboard. Keep the
-unauthenticated API on loopback.
+API on loopback.
 
 **Back on the Pi**, stop the demo before continuing. This preserves its
 Docker volume. The demo uses a separate database from live monitoring.
@@ -241,11 +244,11 @@ operations.
 
 ```sh
 curl -sS http://127.0.0.1:8000/readyz
-curl -fsS http://127.0.0.1:8000/api/v1/overview | python3 -m json.tool
+curl -fsS http://127.0.0.1:8000/releasez | python3 -m json.tool
 df -h /
 ```
 
-Expect `"mode": "live"`, your gateway, resolver and chosen targets. Reopen
+Expect `"mode": "live"`. Review your targets after signing in. Reopen
 the SSH tunnel from step 4 or [enable LAN access over HTTPS](lan-access.md)
 for direct browser access without a tunnel. Check that the dashboard says **Live data** and
 the gateway timestamp advances. Live history starts empty. See

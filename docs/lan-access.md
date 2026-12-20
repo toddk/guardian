@@ -1,10 +1,10 @@
 # Open Guardian from your home network
 
-After a one-time setup, bookmark **https://192.168.1.73:8443/** and sign
-in as `guardian`. You can close SSH and use the dashboard from your home
-Wi-Fi or Ethernet. Substitute the Pi's wired address throughout this guide.
-Only devices on the selected IPv4 subnet can reach the dashboard through
-the proxy. Each browser needs the certificate setup and the dashboard password.
+Open Guardian on the Pi's wired address and configured HTTPS port.
+The examples use **https://192.168.1.73:8443/**. If you already use
+**https://192.168.1.73:9443/**, keep that address and port throughout.
+Only the selected IPv4 subnet can connect. Each browser needs to trust
+the Pi certificate. Sign in with the Guardian administrator password.
 
 This works with either [Pi deployment](pi-setup.md#6-start-live-monitoring).
 The optional Caddy container runs separately. Guardian keeps port 8000 on
@@ -30,23 +30,19 @@ same wired address in every step. Reserve it for the Pi in your router's
 DHCP settings to keep your bookmark working. Use the Pi's address, never
 the router's address.
 
-For [device edits](device-inventory.md#5-refresh-the-https-proxy-for-edits),
-rerun the proxy installer after updating to the version that supports PATCH.
+Upgrade the application to a signed release with single login before
+replacing an existing proxy. On the Pi, check the running API.
 
-For [manual device reviews](device-troubleshooting.md), rerun the installer
-after updating to allow the device investigation POST route. The local
-report uses existing read access.
+```sh
+curl -fsS http://127.0.0.1:8000/api/v1/admin/session
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/overview
+```
 
-For [service monitoring](services.md), rerun the installer to enable the
-authenticated create, edit and remove routes. Existing device and
-investigation permissions remain separate.
-
-If you use **manual investigations**, deploy this revision of the dashboard
-before using that button over HTTPS. For a clone, use the
-[update procedure](pi-setup.md#7-check-and-operate-guardian) with your usual
-Compose files, including the agent override if enabled. For managed updates,
-wait for a release containing the change. Viewing the dashboard works with
-an existing running Guardian.
+Expect enrollment and session flags from the first request and 401 from
+the second. The installer also checks the session verification endpoint
+and stops before replacing the proxy if the running API lacks protection.
+Build 80 still needs its existing proxy. After a rollback to an older
+build, use an SSH tunnel until you restore a compatible version.
 
 ## 2. Enable HTTPS on the Pi
 
@@ -64,24 +60,20 @@ choose another free TCP port between 1024 and 65535. For example, run
 sudo python3 deploy/lan/setup.py 192.168.1.73/24 --port 9443
 ```
 
-Use your chosen port in place of 8443 throughout this guide, including
-the firewall rule, both curl commands and the browser bookmark. Pass the
-same `--port` whenever you rerun setup. Docker keeps the configured port
-across restarts.
+Use your chosen port in every URL, certificate check and firewall rule.
+If you omit the port, setup reuses the port in the installed Guardian
+Caddyfile, defaulting to 8443 on a fresh installation. Keep the original
+IP and prefix when upgrading. The installer reuses the local certificate
+authority, validates the replacement and restarts the proxy. Wait for
+**Guardian login required** followed by your HTTPS address.
 
-Choose a unique dashboard password of 16–72 printable ASCII characters
-and save it in a password manager. Use a different password from your Pi
-account and any management token. The installer builds the proxy, stores
-a bcrypt hash, checks the configuration and verifies the HTTPS login
-challenge. Wait for **HTTPS login verified**.
-
-The installer requires [Docker Engine 28 or newer](https://docs.docker.com/engine/network/port-publishing/)
-for loopback isolation. It accepts an active private IPv4 address with a
-matching /24 through /30 prefix. The proxy binds only that address on
-TCP 8443, checks the [connecting peer's IP](https://caddyserver.com/docs/caddyfile/matchers#remote-ip)
-and requires [a browser login](https://caddyserver.com/docs/caddyfile/directives/basic_auth)
-for dashboard and API requests. An existing host firewall must allow TCP
-8443 from that subnet. Keep guest networks isolated.
+The installer requires Docker Engine 28 or newer. The proxy binds only
+the chosen private IPv4 address, restricts clients to the approved /24
+through /30 subnet and checks the origin of browser edits. Caddy asks
+Guardian to verify the session before forwarding protected requests.
+The login page and its assets are public within the subnet. If a browser
+still prompts for a username, verify the installed proxy and port.
+Keep guest networks isolated.
 
 ## 3. Trust the certificate on your Mac
 
@@ -91,13 +83,12 @@ if prompted. Keep the file for later removal of trust.
 
 ```sh
 scp youruser@192.168.1.73:/etc/guardian/lan-root.crt ~/guardian-lan.crt
-curl --cacert ~/guardian-lan.crt -sS -o /dev/null -w '%{http_code}\n' https://192.168.1.73:8443/
-curl --cacert ~/guardian-lan.crt -fsS -u guardian https://192.168.1.73:8443/readyz
+curl --cacert ~/guardian-lan.crt -sS -o /dev/null -w '%{http_code}\n' https://192.168.1.73:8443/api/v1/overview
+curl --cacert ~/guardian-lan.crt -fsS https://192.168.1.73:8443/api/v1/admin/session
 ```
 
-Expect **401** without credentials. The second command prompts for your
-dashboard password and should print Guardian's readiness status. Stop if
-the certificate check fails. Don't bypass a browser warning.
+Expect **401** for the overview and a JSON response with session flags
+for the second command. Stop if certificate verification fails.
 
 [Caddy's local certificate authority](https://caddyserver.com/docs/running#local-https-with-docker)
 renews the server certificate. Its private keys stay on the Pi. Trusting a
@@ -110,8 +101,7 @@ security add-trusted-cert -r trustRoot -p ssl -s 192.168.1.73 \
 open https://192.168.1.73:8443/
 ```
 
-Approve the Keychain prompt. In Safari, enter **guardian** and your dashboard
-password. Confirm **Live data** and advancing timestamps. Close the SSH
+Approve the Keychain prompt. In Safari, [sign in or enroll](administration.md). Confirm **Live data** and advancing timestamps. Close the SSH
 connection. The browser can remember the login for the session. Use a
 private window and close it when finished on a shared machine.
 
@@ -134,7 +124,8 @@ restrict trust to the Pi and do not want wider trust, use the
   and [sign in to Guardian](administration.md) for administrative actions.
 - **502** — Check Guardian's loopback readiness from step 1. The proxy
   may stay up while the application is stopped or being updated.
-- **Change password or IP** — Repeat step 2. For an address change,
+- **Change password** — Open **Settings → Security**. If locked out, use **Forgot password?** with a local recovery code.
+- **Change IP** — Repeat step 2,
   remove the old trust setting on the Mac, then repeat step 3. The proxy
   restarts with Docker after a reboot and reuses its private state in
   `/var/lib/guardian-lan/data`. Protect that directory. Never transfer its

@@ -402,8 +402,21 @@ footer span {
 .services [role=alert], .services #remove-service { color: #914009; }
 .services .assessment:not(:empty) { background: #fff5df; padding: 10px; border-radius: 8px; }
 header button { color: #dcf6ec; background: transparent; border-color: #558086; }
-.setup, .administration { margin-top: 20px; }
-.setup { background: #e0f3ed; padding: 12px 18px; border-radius: 12px; }
+.login { min-height: 95dvh; display: grid; place-items: center; }
+.login section { width: min(100%, 470px); padding: clamp(20px, 5vw, 36px); }
+.login h1 { color: #096052; margin-bottom: 20px; }
+body:has(dialog[open]) { overflow: hidden; }
+dialog.administration {
+  border: 0; padding: 0; border-radius: 16px; color: inherit;
+  width: min(910px, 94vw); max-height: 90dvh; overscroll-behavior: contain;
+  box-shadow: 0 24px 70px #102c3540;
+}
+dialog.administration::backdrop { background: #08252fcc; }
+.settings-content { padding: clamp(16px, 3vw, 28px); }
+.settings-content > .row {
+  position: sticky; top: 0; background: white; padding: 10px 0;
+  border-bottom: 1px solid #dce6e8; z-index: 1;
+}
 .administration .preferences {
   margin-top: 18px;
   display: grid;

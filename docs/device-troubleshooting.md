@@ -35,7 +35,7 @@ For the wired Pi at 192.168.1.73/24 on port 9443, run
 sudo python3 deploy/lan/setup.py 192.168.1.73/24 --port 9443
 ```
 
-Enter your desired dashboard password when prompted. The installer reuses
+The installer reuses
 the stored certificate authority. Skip this step for an SSH tunnel.
 
 ## Example walkthrough
@@ -43,7 +43,7 @@ the stored certificate authority. Skip this step for an SSH tunnel.
 1. Open **Device inventory** and select the bike. Match its MAC address
    against its settings or the router. If it's missing, follow the
    [targeted discovery instructions](device-inventory.md#2-choose-what-to-collect).
-2. Enable **Monitor replies** and save with the management token. Leave
+2. Enable **Monitor replies** and save while signed in. Leave
    the bike awake for a round (normally five minutes). A successful reply
    gives you a point of comparison. Monitoring another known device also
    gives you a comparison on the same network.
@@ -88,7 +88,7 @@ of a public website cannot verify the bike's sign-in or streaming service.
 ## Optional review
 
 With a [configured investigator](investigations.md) and a selected reading,
-enter the management token and choose **Request review**. The local simulation
+choose **Request review**. The local simulation
 uses no external model. OpenAI receives minimized evidence and may incur
 charges. This action saves a snapshot as an informational observation,
 queues one review and displays its status, findings and audit trail in the

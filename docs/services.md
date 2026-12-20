@@ -8,13 +8,13 @@ required for website, Statuspage, RSS or Atom checks.
 ## Upgrade and access
 
 Follow [administrator setup and upgrade](administration.md) for migration 006.
-Sign in through **Settings** and choose **Manage services**.
+Sign in and choose **Settings → Manage services**.
 On release 77, edits still require the [legacy management token](investigations.md#upgrade-an-existing-live-pi-from-a-clone).
 
 ## Try it without network access
 
 Use the [native demo](../README.md#native-development) in fixture mode.
-Sign in through Settings. For a simulated
+Sign in to Guardian. For a simulated
 provider disruption use the [temporary outage demo](incidents.md#try-an-outage-safely)
 and sign in on that instance. Create a service named Studio, enter `studio.example` and
 `status.example`, choose Statuspage, link the studio laptop and save.

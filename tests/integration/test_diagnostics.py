@@ -8,6 +8,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from dashboard import DashboardTransport
 from sqlalchemy import text
 
 from guardian.agent.queue import claim
@@ -45,7 +46,7 @@ def store(tmp_path, monkeypatch):
 
 
 def api(store, settings=CFG):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(settings, store)),
+    return httpx.AsyncClient(transport=DashboardTransport(app=create_app(settings, store)),
                              base_url="http://localhost")
 
 

@@ -160,8 +160,8 @@ the move and a separate backup. Avoid `docker compose down -v`.
 If the journal reports a successful move, check readiness and open your
 usual dashboard, for example [the wired Pi on port 9443](https://192.168.1.73:9443/).
 Confirm the dashboard says **Live data**, your labels and recent history
-are present, and timestamps are advancing. The existing HTTPS password,
-port and certificate stay with the separate proxy.
+are present, and timestamps are advancing. The port and certificate stay with the separate proxy.
+[Refresh the proxy](lan-access.md) after upgrading to single login.
 
 ```sh
 curl -fsS http://127.0.0.1:8000/readyz

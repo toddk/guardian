@@ -29,10 +29,10 @@ dependencies, host routing and operating system.
   include IPs, MACs and labels after individual raw observations expire.
   [Retention](incidents.md#history-and-retention) excludes backups.
 - **Browser and local access.** The API stays on loopback with host checks.
-  Local users and processes may read data. UI text uses React escaping.
+  Dashboard reads require an owner session even on loopback. UI text uses React escaping.
   Use SSH or the [optional HTTPS proxy](lan-access.md). The proxy restricts
-  direct peer addresses to one private subnet and requires a shared dashboard
-  password. Trust the Pi's private CA only for the intended host. Protect
+  direct peer addresses to one private subnet and verifies the Guardian
+  session before forwarding protected requests. Trust the Pi's private CA only for the intended host. Protect
   its keys and never publish the dashboard to the internet. A forwarding
   service on the LAN could conceal a client's real source.
 - **Device reports.** Reading a comparison uses local data. A manual review
@@ -40,9 +40,9 @@ dependencies, host routing and operating system.
   The investigator receives minimized records and can only submit findings
   for that snapshot. Peer replies and timing can still reveal patterns.
 - **Manual actions.** The HTTPS proxy limits POST and PATCH to approved paths
-  and the configured origin. It strips Basic credentials. The API requires
+  and the configured origin. It strips authorization headers. The API requires
   an [owner session](administration.md) and dashboard header for browser edits.
-  Legacy tokens still authorize device, service and investigation actions.
+  Legacy tokens still authorize device, service and investigation actions on loopback.
   The shared account cannot identify individual users. Keep request header logging off.
   Protect backups as credentials. Restoring one can restore an old password
   verifier and an enrollment code digest until its original expiry.
