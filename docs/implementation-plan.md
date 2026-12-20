@@ -1,5 +1,20 @@
 # Implementation plan
 
+## Where to resume
+
+**Milestone 4 has passed the local fixture rehearsal.** The clean ARM64
+installation and signed rollback still need owner verification.
+
+On 2026-12-19 the owner confirmed live clone adoption on the Pi at run 66.
+The timer then verified and deployed signed run 68 (commit `fdfac8f92420`).
+Both managed containers were running, readiness returned `ok`, and the
+updater reported no pending or failed release. The dashboard build label
+was added separately in `7ed8249` and still needs confirmation on the Pi.
+
+Continue with the [owner rehearsal](updates.md#owner-check-on-a-clean-arm64-host)
+on a disposable fixture installation. Keep the live Pi running. Verify
+private update notifications if enabled.
+
 ## 1. Working network observer
 
 - [x] Create engineering rules, architecture, threat model and setup instructions.
@@ -39,8 +54,9 @@ CI has been defined but has not run here.
 - [x] Test policy decisions and recovery locally with simulated GitHub, registry and Docker calls.
 - [x] Generate and commit uv.lock and pass connected CI.
 - [ ] Review remaining temporary transitive constraints before relaxing them.
-- [ ] Apply GitHub settings, verify rules and enable selected automation.
-- [ ] Validate publication, signature verification, timed deployment, alerts and recovery on a Pi.
+- [x] Publish signed builds from protected main and verify timed deployment on the Pi.
+- [ ] Confirm the intended Dependabot auto-merge setting separately from release publishing.
+- [ ] Validate alerts and rollback on a disposable installation.
 
 See [delivery and recovery](updates.md). Configuration in source does not activate remote settings.
 
@@ -86,16 +102,31 @@ Pi deployment checks still need a connected environment and explicit opt-in.
 - [x] Verify the signature and annotations before promotion and check the stable digest.
 - [x] Transfer the stopped clone's live database and WAL from a read-only volume.
 - [x] Test invalid data, preflight refusal, failed startup and interrupted migration locally.
-- [ ] Run the new ARM64 transfer rehearsal in CI and publish from protected main.
-- [ ] Verify the move, polling, notification and rollback on owner hardware.
+- [x] Run the ARM64 transfer rehearsal in CI and publish from protected main.
+- [x] Verify live adoption, scheduled polling, signature verification and successful upgrade on the Pi.
+- [x] Show the running API version and GitHub Actions build number in the dashboard header.
+- [ ] Compare the dashboard build number with `current.run` on the Pi after deployment.
+- [ ] Verify notifications and rehearse rollback on disposable hardware or a fixture installation.
 
 [Publish and move an existing Pi](signed-releases.md)
 
 ## 4. Operational hardening
 
 - [x] Provide opt-in [authenticated LAN access over HTTPS](lan-access.md).
-- [ ] Verify LAN access on the Pi, audited mutations, backups, restore tests and health checks.
-- [ ] Verify clean deployment on owner hardware, retention and optional notifications.
+- [x] Verify authenticated LAN HTTPS access and post-deployment readiness on the Pi.
+- [x] Verify authenticated edits and investigation audit history across fixture restore and restart.
+- [x] Check log redaction, backup rotation, retention and private update alerts with mocked delivery.
+- [x] Add [online backups and same-release restoration](updates.md#managed-backups) with preflight checks.
+- [x] Check the expected build and fresh probe batches during managed startup.
+- [x] Answer [local follow-up questions](investigations.md#ask-about-this-run) from audited probe history.
+- [ ] Verify a clean signed ARM64 deployment, rollback and new samples on disposable owner hardware.
+- [ ] Confirm private ntfy receipt on the subscriber if configured.
+
+The [offline rehearsal](updates.md#4-recovery-rehearsal) runs Alembic,
+fixture collection, the in-process API and SQLite WAL recovery with simulated
+release and Docker operations. No live probes, real alerts or Pi changes
+are involved. Install the updated host updater separately from the signed
+image to use the new maintenance commands.
 
 ## 5. Optional integrations
 

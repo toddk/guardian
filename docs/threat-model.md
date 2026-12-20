@@ -71,6 +71,14 @@ and write access to the empty managed data directory. Both copies and any
 failed import contain private history. Do not run another deployment or
 alter the source volume during the move.
 
+The updater suppresses subprocess diagnostics that can contain environment
+file values. Its alerts include release information or an error class.
+The packaged API disables request access logs, and invalid configuration
+errors omit YAML values. Keep debug logging off and credentials out of URLs.
+Backups include private history and queued jobs. Restrict access to the
+database and manifest together. A checksum cannot authenticate an untrusted
+backup. See [managed backups](updates.md#managed-backups).
+
 The updater pins the verified digest and rejects older workflow runs once
 enrolled. Its state and snapshots are sensitive local files. A compromised
 host or lost state defeats those controls. See [recovery](updates.md).

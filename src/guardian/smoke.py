@@ -16,12 +16,19 @@ from guardian.storage import database
 from guardian.worker import run_once
 
 
-async def check(api: httpx.AsyncClient, mode: str, since: float) -> None:
+async def check(api: httpx.AsyncClient, mode: str, since: float, build: int | None = None) -> None:
     for path in ("/", "/healthz", "/readyz", "/api/v1/overview"):
         response = await api.get(path)
         response.raise_for_status()
     info = response.json()
-    if info["mode"] != mode or not info["probes"] or not info["collectors"]:
+    if build is not None and info["build"] != build:
+        raise RuntimeError("unexpected API build")
+    expected = {"gateway", "external"}
+    if info["discovery"]:
+        expected.add("inventory")
+    kinds = {row["probe_type"] for row in info["probes"]}
+    if (info["mode"] != mode or kinds != {"gateway", "dns", "https"}
+            or {row["job"] for row in info["collectors"]} != expected):
         raise RuntimeError("missing probe batch or unexpected mode")
     for job in info["collectors"]:
         completed = job["completed_at"]
@@ -74,13 +81,14 @@ async def offline(directory: Path) -> None:
     engine.dispose()
 
 
-async def running(mode: str, since: float) -> None:
+async def running(mode: str, since: float, build: int | None = None) -> None:
     async with httpx.AsyncClient(base_url="http://127.0.0.1:8000", trust_env=False) as api:
-        await check(api, mode, since)
+        await check(api, mode, since, build)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         asyncio.run(offline(Path("/app/data")))
     else:
-        asyncio.run(running(sys.argv[1], float(sys.argv[2])))
+        expected_build = int(sys.argv[3]) if len(sys.argv) > 3 else None
+        asyncio.run(running(sys.argv[1], float(sys.argv[2]), expected_build))
