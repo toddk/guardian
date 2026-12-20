@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from guardian.agent.ollama import OllamaProvider
 from guardian.agent.providers import Fake, OpenAIProvider, Provider
 from guardian.agent.queue import claim, finish
 from guardian.agent.schema import Denied, Unavailable
@@ -18,10 +19,30 @@ logger = logging.getLogger(__name__)
 
 async def investigate(engine: Engine, settings: Settings, provider: Provider | None = None) -> bool:
     """One leased attempt. No database transaction spans model or network I/O."""
+    base = settings
+    settings = effective(engine, base)
     if settings.agent_provider == "disabled":
         return False
     if provider is None:
-        provider = Fake() if settings.agent_provider == "fake" else OpenAIProvider(settings.agent_model)
+        if settings.agent_provider == "ollama" and settings.live:
+            provider = OllamaProvider(settings.live, settings.ollama_host, settings.ollama_model)
+        elif settings.agent_provider == "openai":
+            provider = OpenAIProvider(settings.agent_model)
+        elif settings.agent_provider == "fake":
+            provider = Fake()
+        else:
+            return False
+
+    def check_permissions() -> None:
+        current = effective(engine, base)
+        if (current.agent_provider != settings.agent_provider
+                or current.agent_model != settings.agent_model
+                or current.ollama_host != settings.ollama_host
+                or current.ollama_model != settings.ollama_model
+                or current.agent_active_probes != settings.agent_active_probes
+                or current.live != settings.live):
+            raise Denied("settings_changed")
+
     task = claim(engine, settings, provider.model, time.time())
     if task is None:
         return False
@@ -32,6 +53,7 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
         async with asyncio.timeout(settings.agent_seconds):
             dispatcher = Dispatcher(engine, settings, task)
             for _ in range(settings.agent_max_calls):
+                check_permissions()
                 remaining = settings.agent_token_limit - provider.input_tokens - provider.output_tokens
                 if remaining <= 0:
                     raise Denied("token_limit")
@@ -44,6 +66,8 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
                            "run": task.run})
                 if provider.input_tokens + provider.output_tokens > settings.agent_token_limit:
                     raise Denied("token_limit")
+                # An owner may have revoked access while the model was responding.
+                check_permissions()
                 report = await dispatcher.dispatch(decision)
                 if report:
                     outcome = report.model_dump()
@@ -73,7 +97,7 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
 async def consume(engine: Engine, settings: Settings) -> None:
     while True:
         try:
-            await investigate(engine, effective(engine, settings))
+            await investigate(engine, settings)
         except Exception as error:  # noqa: BLE001
             # A provider bug must never cancel the collector in our TaskGroup.
             logger.error("Investigation worker unavailable (%s)", type(error).__name__)

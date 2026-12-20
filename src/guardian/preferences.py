@@ -10,7 +10,8 @@ from guardian.config import Settings
 
 GENERAL = ("appliance", "timezone", "clock_24h", "device_alerts_enabled", "service_alerts_enabled")
 FIELDS = (*GENERAL, "gateway_seconds", "external_seconds", "inventory_seconds", "timeout_seconds",
-          "agent_provider", "agent_model", "agent_auto", "agent_active_probes", "agent_seconds",
+          "agent_provider", "agent_model", "ollama_host", "ollama_model", "agent_auto",
+          "agent_active_probes", "agent_seconds",
           "agent_token_limit", "agent_max_calls", "raw_days", "hourly_days", "incident_days")
 LIVE = ("allowed_hosts", "arp_targets", "discovery", "mdns", "monitoring")
 
@@ -25,7 +26,9 @@ def network(base: Settings) -> list[str]:
 def stored(base: Settings, raw: str) -> dict[str, Any]:
     changes: dict[str, Any] = json.loads(raw)
     if changes.pop("_network", None) != network(base):
-        for key in (*LIVE, "agent_active_probes"):
+        if changes.get("agent_provider") == "ollama":
+            changes["agent_provider"] = "disabled"
+        for key in (*LIVE, "agent_active_probes", "ollama_host"):
             changes.pop(key, None)
     return changes
 

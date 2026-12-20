@@ -10,17 +10,17 @@ from guardian.collectors import Neighbor
 from guardian.config import Live
 
 
-def source_address(scope: Live, *, inventory: bool = False) -> str:
+def source_address(scope: Live, *, inventory: bool = False, connected_only: bool = False) -> str:
     if sys.platform != "linux":
         raise RuntimeError("Live mode requires Linux")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         request = struct.pack("256s", scope.interface.encode("ascii"))
         address = IPv4Address(fcntl.ioctl(sock, 0x8915, request)[20:24])  # SIOCGIFADDR
-        if inventory and scope.active_inventory:
+        if connected_only or (inventory and scope.active_inventory):
             mask = IPv4Address(fcntl.ioctl(sock, 0x891B, request)[20:24])  # SIOCGIFNETMASK
             connected = IPv4Network(f"{address}/{mask}", strict=False)
             if not scope.cidr.subnet_of(connected):
-                raise ValueError("active inventory scope exceeds the directly connected subnet")
+                raise ValueError("authorized scope exceeds the directly connected subnet")
     if not scope.permitted(address) or address == scope.gateway:
         raise ValueError("interface address outside authorized scope or equal to gateway")
     return str(address)

@@ -61,7 +61,10 @@ The first worker start applies retention to existing data.
 
 ## Optional investigations
 
-[Try the local investigator or configure OpenAI](docs/investigations.md).
+[Run Ollama on your laptop](docs/ollama.md) to investigate incidents on your LAN.
+Choose **Settings → Investigations → Ollama · Local network**. Guardian sends
+minimized evidence to that laptop and never escalates an Ollama job to OpenAI.
+You can also [simulate investigations or configure OpenAI](docs/investigations.md).
 Investigations are disabled by default. The dashboard shows evidence,
 recommendations and tool history for each attempt. On an existing Pi,
 back up and apply migration 003 before enabling the worker.

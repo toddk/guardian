@@ -159,6 +159,17 @@ image to use the new maintenance commands.
 - [x] Check protected reads, offline release validation and proxy behavior with fixtures.
 - [ ] Verify the signed update and proxy refresh on the owner's Pi.
 
+## 4.8. Local Ollama investigations
+
+- [x] Select a private laptop address and installed model in Settings with explicit owner consent.
+- [x] Verify Ollama local-only mode before each prompt, reject redirects and keep jobs bound to one provider.
+- [x] Reuse the evidence limits, decision validation, tool policies, audit history and bounded retries.
+- [x] Exercise a multi-step investigation, provider failures and settings changes with synthetic data.
+- [ ] Verify inference time and report quality with the owner's laptop and authorized Pi.
+- Cloud escalation is outside this release.
+
+[Local model setup](ollama.md)
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

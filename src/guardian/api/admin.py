@@ -44,6 +44,7 @@ class Update(BaseModel):
     password: str = Field(default="", max_length=128, repr=False)
     authorize_network: bool = False
     authorize_cloud: bool = False
+    authorize_ollama: bool = False
     confirm_expiry: bool = False
 
 
@@ -207,6 +208,10 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
             if (config.live and changed.intersection((*LIVE, "agent_active_probes"))
                     and not data.authorize_network):
                 raise HTTPException(403, "confirm_network")
+            if (config.agent_provider == "ollama"
+                    and any(k.startswith(("agent_", "ollama_")) for k in changed)
+                    and not data.authorize_ollama):
+                raise HTTPException(403, "confirm_ollama")
             if (config.agent_provider == "openai" and any(k.startswith("agent_") for k in changed)
                     and not data.authorize_cloud):
                 raise HTTPException(403, "confirm_cloud")
@@ -215,6 +220,10 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                 raise HTTPException(403, "confirm_expiry")
             defaults = options(base)
             overrides = {k: v for k, v in after.items() if defaults[k] != v}
+            if config.agent_provider == "ollama":
+                # Pin the destination even when it happens to match a YAML default.
+                overrides.update(agent_provider="ollama", ollama_host=config.ollama_host,
+                                 ollama_model=config.ollama_model)
             overrides["_network"] = network(base)
             with store.begin() as db:
                 revision = db.scalar(text("""
@@ -223,4 +232,9 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                 """), {"revision": data.revision, "raw": json.dumps(overrides), "salt": row.salt})
                 if revision is None:
                     raise HTTPException(409, "settings_changed")
+                if changed.intersection({"agent_provider", "ollama_host", "ollama_model"}):
+                    db.execute(text("""
+                        UPDATE jobs SET status='cancelled'
+                        WHERE provider='ollama' AND status IN ('queued','deferred')
+                    """))
                 audit(db, "settings_changed", sorted(changed))

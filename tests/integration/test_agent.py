@@ -393,3 +393,136 @@ async def test_retention_respects_pending_investigations(store, settings):
     expire(store, settings, future)
     for table in ("jobs", "agent_runs", "tool_executions"):
         assert query(store, f"SELECT count(*) FROM {table}")[0] == 0
+
+
+def laptop(scope, **options):
+    return Settings(mode="live", live=scope, agent_provider="ollama",
+                    ollama_host="192.168.1.50", **options)
+
+
+async def test_ollama_multistep_sanitized_and_audited(store, scope, monkeypatch):
+    config = laptop(scope)
+    outage(store, config)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-secret")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid")
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid")
+    paths = []
+
+    async def intercept(self, request):
+        assert request.url.host == "192.168.1.50" and request.url.port == 11434
+        assert "authorization" not in request.headers
+        assert not any(v in request.content for v in (b"synthetic-secret", b"192.0.2.1", b"demo0"))
+        paths.append(request.url.path)
+        if request.url.path == "/api/status":
+            assert request.method == "GET" and not request.content
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        assert request.method == "POST" and request.url.path == "/api/chat"
+        body = json.loads(request.content)
+        assert body["model"] == "qwen3:8b" and body["stream"] is False
+        assert body["options"]["num_predict"] <= 1200
+        assert "record_findings" in body["format"]["properties"]["tool"]["enum"]
+        context = json.loads(body["messages"][1]["content"])
+        decision = await Fake().next(context, 32000)
+        return httpx.Response(200, json={
+            "message": {"role": "assistant", "content": decision.model_dump_json()},
+            "done": True, "done_reason": "stop", "prompt_eval_count": 120, "eval_count": 50,
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    with patch("guardian.agent.ollama.linux.source_address", return_value="192.168.1.73") as source, \
+            patch("guardian.agent.worker.OpenAIProvider") as cloud:
+        assert await investigate(store, config)
+        cloud.assert_not_called()
+        source.assert_called_with(scope, connected_only=True)
+    assert paths == ["/api/status", "/api/chat"] * 3
+    assert query(store, "SELECT model,status,input_tokens,output_tokens FROM agent_runs") == (
+        "qwen3:8b", "completed", 360, 150)
+    assert query(store, "SELECT count(*) FROM tool_executions")[0] == 3
+
+
+@pytest.mark.parametrize(("case", "error", "posts"), [
+    ("cloud", "ollama_local_only_required", 0),
+    ("unknown", "ollama_local_only_required", 0),
+    ("unsupported", "ollama_status_unsupported", 0),
+    ("redirect", "provider_unavailable", 0),
+    ("offline", "provider_unavailable", 0),
+    ("missing", "ollama_model_missing", 1),
+    ("malformed", "invalid_output", 1),
+    ("oversize", "invalid_output", 1),
+    ("denied", "unknown_tool", 1),
+    ("self", "target_denied", 0),
+    ("budget", "token_limit", 0),
+])
+async def test_ollama_fails_closed(store, scope, monkeypatch, case, error, posts):
+    config = laptop(scope, agent_token_limit=100 if case == "budget" else 32000)
+    outage(store, config)
+    requests = []
+
+    async def intercept(self, request):
+        requests.append(str(request.url))
+        if case == "offline":
+            raise httpx.ConnectError("fixture")
+        if case == "redirect":
+            return httpx.Response(307, headers={"Location": "https://external.invalid/"})
+        if request.method == "GET":
+            return httpx.Response(404 if case == "unsupported" else 200,
+                                  json={"cloud": {"disabled": {"cloud": False, "unknown": "true"}
+                                                    .get(case, True)}})
+        if case == "missing":
+            return httpx.Response(404)
+        if case == "oversize":
+            return httpx.Response(200, content=b"x"*65537)
+        return httpx.Response(200, json={
+            "done": True, "done_reason": "stop", "prompt_eval_count": 7, "eval_count": 3,
+            "message": {"role": "assistant", "content":
+                        choose("unsupported_action").model_dump_json() if case == "denied" else "{"},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    source = config.ollama_host if case == "self" else "192.168.1.73"
+    with patch("guardian.agent.ollama.linux.source_address", return_value=source), \
+            patch("guardian.agent.worker.OpenAIProvider") as cloud:
+        assert await investigate(store, config)
+        cloud.assert_not_called()
+    urls = [] if case in {"self", "budget"} else ["http://192.168.1.50:11434/api/status"]
+    assert requests == urls + ["http://192.168.1.50:11434/api/chat"] * posts
+    assert query(store, "SELECT error_code FROM agent_runs")[0] == error
+    status = "deferred" if error == "provider_unavailable" else "failed"
+    assert query(store, "SELECT status,provider FROM jobs") == (status, "ollama")
+
+
+async def test_ollama_never_retries_in_cloud(store, scope):
+    local = laptop(scope)
+    outage(store, local)
+    with patch("guardian.agent.ollama.linux.source_address", side_effect=OSError):
+        assert await investigate(store, local)
+    assert query(store, "SELECT status FROM jobs")[0] == "deferred"
+    with patch("guardian.agent.providers.sdk") as sdk:
+        assert not await investigate(store, Settings(mode="live", live=scope, agent_provider="openai"))
+        sdk.assert_not_called()
+    assert query(store, "SELECT status FROM jobs")[0] == "cancelled"
+
+
+async def test_local_permission_revoked_between_turns(store, scope, monkeypatch):
+    config = laptop(scope)
+    outage(store, config)
+    calls = []
+
+    async def intercept(self, request):
+        calls.append(request.url.path)
+        if request.method == "GET":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        with store.begin() as db:
+            db.execute(text("UPDATE administrator SET overrides=:raw"),
+                       {"raw": json.dumps({"agent_provider": "disabled"})})
+        return httpx.Response(200, json={
+            "done": True, "done_reason": "stop", "prompt_eval_count": 7, "eval_count": 3,
+            "message": {"role": "assistant", "content": choose("get_probe_history").model_dump_json()},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    with patch("guardian.agent.ollama.linux.source_address", return_value="192.168.1.73"):
+        assert await investigate(store, config)
+    assert calls == ["/api/status", "/api/chat"]
+    assert query(store, "SELECT error_code FROM agent_runs")[0] == "settings_changed"
+    assert query(store, "SELECT count(*) FROM tool_executions")[0] == 0

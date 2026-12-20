@@ -64,7 +64,8 @@ the dialog and take you to the corresponding section.
   the host's configured network. Review permissions before enabling probes.
 - **Notifications** controls device and service alerts. Test browser permission,
   enable the desired alerts in the tab and leave the dashboard open.
-- **Investigations** controls provider, model and budgets. OpenAI requires
+- **Investigations** controls provider, model and budgets. Choose
+  [Ollama](ollama.md) to use a laptop on the authorized subnet. OpenAI requires
   explicit consent and a separately provisioned worker key. Never put
   credentials in the model or other display fields.
 - **Storage** shows database size, available space and the last recorded
