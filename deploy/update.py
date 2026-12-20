@@ -61,10 +61,15 @@ def verify_snapshot(path: Path, expected: str | None = None) -> None:
             "004": ("device_changes", "device_checks"),
             "005": ("services", "service_devices", "service_checks", "service_changes"),
             "006": ("administrator", "admin_events"),
+            "007": (),
         }
         revisions = db.execute("SELECT version_num FROM alembic_version").fetchall()
         if len(revisions) != 1 or revisions[0][0] not in tables:
             raise DeploymentError("unsupported backup revision")
+        if revisions[0][0] == "007":
+            db.execute("SELECT category FROM devices LIMIT 0")
+            db.execute("SELECT category FROM device_changes LIMIT 0")
+            db.execute("SELECT linked_at FROM service_devices LIMIT 0")
         for revision, names in tables.items():
             for table in names:
                 db.execute(f"SELECT 1 FROM {table} LIMIT 0")

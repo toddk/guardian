@@ -281,7 +281,7 @@ def diagnose(db: Connection, config: Settings, device_id: int, now: float,
     }) for r in db.execute(text("""
         SELECT c.*,json_extract(s.config,'$.name') AS name FROM service_devices d
         JOIN services s ON s.id=d.service_id JOIN service_checks c ON c.service_id=s.id
-        WHERE d.device_id=:device AND s.changed<=:at AND c.id IN (
+        WHERE d.device_id=:device AND d.linked_at<=:at AND s.changed<=:at AND c.id IN (
             SELECT max(id) FROM service_checks WHERE service_id=s.id
             AND checked BETWEEN :at-json_extract(s.config,'$.minutes')*120-60 AND :at
             GROUP BY source

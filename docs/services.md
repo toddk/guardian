@@ -5,9 +5,19 @@ status feed, or both. A service can stand alone or link to several devices.
 The same device can have multiple services. No model or subscription is
 required for website, Statuspage, RSS or Atom checks.
 
+## Associate devices
+
+Open **Linked devices** in the service editor and search for a device by
+name, category, MAC or address. Check the matching record and save.
+Alternatively, open [Device inventory](device-inventory.md), select a
+device, edit **Linked services** and save. A service supports up to 32
+devices. Changes from inventory preserve the destination, schedule and
+service checks. The comparison uses links applicable at the selected time.
+Removing a link removes that association from current comparisons.
+
 ## Upgrade and access
 
-Follow [administrator setup and upgrade](administration.md) for migration 006.
+Follow [administrator setup and upgrade](administration.md) for migration 007.
 Sign in and choose **Settings → Manage services**.
 On release 77, edits still require the [legacy management token](investigations.md#upgrade-an-existing-live-pi-from-a-clone).
 

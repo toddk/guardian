@@ -37,14 +37,16 @@ seconds and a new guest device after about five minutes. Stop with
 with published outages, review history and link services to devices.
 [Sign in or create the administrator](docs/administration.md), then open **Settings → Manage services**.
 Signed-in owners can manage services without editing a configuration file.
-Refresh the managed updater before migration 006 and the LAN proxy for HTTPS edits.
+Refresh the managed updater before migration 007 and the LAN proxy for HTTPS edits.
 
 ## Device inventory
 
-[Upgrade a Pi and configure discovery](docs/device-inventory.md) before
-enabling the new settings. Migration 004 adds hostname hints, authenticated
-device labels, address history and optional monitoring. Active discovery
-is off by default. LAN edits require an updated Guardian proxy.
+[Search and organize inventory](docs/device-inventory.md) by category,
+trust, monitoring and linked service. Select a device name to edit it and
+link monitored services. Guardian tracks the same interface and MAC across
+IP changes. A full IPv4 search also finds retained previous addresses.
+Refresh the [managed host updater](docs/updates.md#managed-backups) before
+schema 007 so it can verify future snapshots.
 
 Select a monitored device and choose **Investigate device** to
 [compare its replies with network checks and incidents](docs/device-troubleshooting.md).
@@ -156,11 +158,12 @@ uses Guardian sessions and strips legacy bearer credentials.
 | `/api/v1/admin/session` | Enrollment and sign-in flags for the login screen |
 | `/api/v1/overview` | Version, build number, mode, known device count, latest batches and collector freshness |
 | `/api/v1/devices` | Known devices and most recent addresses |
+| `/api/v1/devices/inventory` | Filtered page, total, categories and service options. Supports `q`, `category`, `trust`, `monitored`, `service`, `limit`, `offset` |
 | `/api/v1/devices/{id}` | Device, observations, checks and edit history |
 | `/api/v1/devices/{id}/diagnostics` | Local comparison for the latest check or a retained `check_id` |
 | `/api/v1/devices/{id}/investigations` | Manual reviews for this device and their comparison times |
 | `POST /api/v1/devices/{id}/investigate?check_id=N` | Review evidence with admin session or token and UUID idempotency key |
-| `PATCH /api/v1/devices/{id}` | Admin session or token required to change display name, trust or monitoring |
+| `PATCH /api/v1/devices/{id}` | Admin session or token required to change name, label, category, trust, monitoring or service links |
 | `GET/POST /api/v1/admin/settings` | Read or update preferences with an administrator session |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |

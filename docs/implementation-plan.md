@@ -170,6 +170,16 @@ image to use the new maintenance commands.
 
 [Local model setup](ollama.md)
 
+## 4.9. Device inventory and service associations
+
+- [x] Add migration 007, searchable inventory, custom categories and edit history.
+- [x] Search retained IPs and preserve identity by interface and MAC through address changes.
+- [x] Link and unlink monitored services from either editor and track link timing.
+- [x] Exercise migration, restart, filtering, IP reuse, atomic edits and mobile layout with fixtures.
+- [ ] Verify the host updater, signed migration and live inventory on the Pi.
+
+[Inventory and deployment notes](device-inventory.md)
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.

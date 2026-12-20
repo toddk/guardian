@@ -469,3 +469,33 @@ dialog.administration::backdrop { background: #08252fcc; }
   border-radius: 10px;
 }
 .local-model legend { color: #096052; font-weight: 600; }
+.inventory-filters {
+  display: grid;
+  grid-template-columns: minmax(235px, 2fr) repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #f2f6f7;
+  border-radius: 10px;
+  margin: 16px 0 10px;
+  font-size: 13px;
+}
+.inventory-filters input, .inventory-filters select { width: 100%; }
+.inventory .device-links {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #c6d8dc;
+  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 10px 14px;
+}
+.inventory a { color: #096052; }
+.inventory td:nth-child(-n+2) { white-space: normal; overflow-wrap: anywhere; min-width: 135px; }
+.inventory td button { max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.services article:target { background: #eaf7f3; scroll-margin: 20px; }
+@media (max-width: 900px) {
+  .inventory-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-filters label:first-child { grid-column: 1 / -1; }
+}
+.inventory .previous-address { color: #82510a; font-weight: 600; }

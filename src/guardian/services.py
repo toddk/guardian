@@ -20,6 +20,7 @@ Status = Literal["operational", "degraded", "partial_outage", "major_outage",
                  "maintenance", "unknown", "stale", "reachable", "failed"]
 PATHS = {"website": "/", "statuspage": "/api/v2/summary.json",
          "rss": "/history.rss", "atom": "/history.atom"}
+MAX_LINKED_DEVICES = 32
 BAD = ("degraded", "partial_outage", "major_outage", "failed")
 
 
@@ -30,7 +31,7 @@ class Monitor(BaseModel):
     provider: Literal["statuspage", "rss", "atom", "isdown"] = "statuspage"
     status_host: str = Field(default="", max_length=253)
     minutes: int = Field(default=5, ge=2, le=1440)
-    devices: list[Annotated[int, Field(gt=0, lt=2**63)]] = Field(default_factory=list, max_length=32)
+    devices: list[Annotated[int, Field(gt=0, lt=2**63)]] = Field(default_factory=list, max_length=MAX_LINKED_DEVICES)
     notify_outage: bool = False
     notify_recovery: bool = False
 

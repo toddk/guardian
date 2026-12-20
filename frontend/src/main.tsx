@@ -9,7 +9,6 @@ import {
   summary,
   type Probe,
   type Overview,
-  type Device,
 } from "./data.ts";
 import { Inventory } from "./Inventory.tsx";
 import { Services } from "./Services.tsx";
@@ -20,7 +19,6 @@ import "./style.css";
 
 const key = (probe: Probe) => probe.probe_type + "/" + probe.target;
 const order = ["gateway", "dns", "https"];
-const pageSize = 20;
 
 function History({ points }: { points: Probe[] }) {
   if (!points.length) return <p>No samples in the last hour.</p>;
@@ -133,11 +131,9 @@ function App() {
 function Dashboard({ lock }: { lock: () => void }) {
   const [settings, open] = useState(false);
   const [revision, refresh] = useState(0);
-  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState("");
   const [snapshot, setSnapshot] = useState<{
     data: Overview;
-    devices: Device[];
     samples: Probe[];
   }>();
   const [failed, setFailed] = useState(false);
@@ -146,16 +142,13 @@ function Dashboard({ lock }: { lock: () => void }) {
     let timer: number;
     async function update() {
       try {
-        const [data, devices, samples] = await Promise.all([
+        const [data, samples] = await Promise.all([
           read<Overview>("overview"),
-          read<Device[]>(
-            "devices?limit=" + pageSize + "&offset=" + page * pageSize,
-          ),
           read<Probe[]>("metrics"),
         ]);
         if (active) {
           configureDisplay(data);
-          setSnapshot({ data, devices, samples });
+          setSnapshot({ data, samples });
           setFailed(false);
         }
       } catch (error) {
@@ -172,7 +165,7 @@ function Dashboard({ lock }: { lock: () => void }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [page, revision]);
+  }, [revision]);
   if (!snapshot)
     return (
       <main>
@@ -180,7 +173,7 @@ function Dashboard({ lock }: { lock: () => void }) {
         {failed ? "API unavailable. Retrying…" : "Loading observations…"}
       </main>
     );
-  const { data, devices, samples } = snapshot;
+  const { data, samples } = snapshot;
   const probes = [...data.probes].sort(
     (a, b) =>
       order.indexOf(a.probe_type) - order.indexOf(b.probe_type) ||
@@ -260,9 +253,9 @@ function Dashboard({ lock }: { lock: () => void }) {
             )}
           </section>
         </div>
-          <Services data={data} />
-          <Incidents data={data} />
-          <Inventory data={data} devices={devices} page={page} pageSize={pageSize} setPage={setPage} />
+        <Services data={data} refresh={() => refresh(n => n + 1)} />
+        <Incidents data={data} />
+        <Inventory data={data} refresh={() => refresh(n => n + 1)} />
         <footer>
           <strong>Collectors</strong>
           {data.collectors.map((c) => (

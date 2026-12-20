@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { managementHeaders, read, serviceAssessment, stamp, type Device, type Overview } from "./data.ts";
+import { managementHeaders, read, serviceAssessment, stamp, type Device, type InventoryPage, type Overview } from "./data.ts";
 
 type Check = {
   source: string; status: string; checked: string; detail: string; latency_ms: number | null;
@@ -20,6 +20,7 @@ function Result({ check }: { check: Check }) {
 
 function Editor({ item, live, done }: { item?: Service; live: boolean; done: () => void }) {
   const [devices, show] = useState<Device[]>([]);
+  const [query, search] = useState("");
   const [devicePage, setDevicePage] = useState(0);
   const [linked, link] = useState(item?.devices ?? []);
   const [provider, choose] = useState(item?.provider ?? "statuspage");
@@ -27,11 +28,13 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    read<Device[]>("devices?limit=51&offset=" + devicePage * 50)
-      .then(rows => { if (active) show(rows); })
-      .catch(() => { if (active) report("Device list unavailable."); });
-    return () => { active = false; };
-  }, [devicePage]);
+    const timer = window.setTimeout(() => {
+      read<InventoryPage>("devices/inventory?limit=51&offset=" + devicePage * 50 + "&q=" + encodeURIComponent(query))
+        .then(rows => { if (active) show(rows.items); })
+        .catch(() => { if (active) report("Device list unavailable."); });
+    }, 200);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [devicePage, query]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -76,10 +79,12 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
       <label>Interval in minutes<input name="minutes" type="number" required min={2} max={1440} defaultValue={item?.minutes ?? 5} /></label>
     </div>
     <details><summary>Linked devices ({linked.length})</summary>
+      <label>Find a device<input type="search" value={query} maxLength={100}
+        onChange={e => { search(e.target.value); setDevicePage(0); }} /></label>
       <div className="links">{devices.slice(0, 50).map(d => <label key={d.id}>
         <input type="checkbox" checked={linked.includes(d.id)} onChange={e =>
           link(e.target.checked ? [...linked, d.id] : linked.filter(id => id !== d.id))} />
-        {d.display_name} · #{d.id}
+        {d.display_name} · #{d.id} · {d.ip} · {d.mac}
       </label>)}</div>
       {(devicePage > 0 || devices.length > 50) && <>
         <button type="button" disabled={!devicePage} onClick={() => setDevicePage(devicePage-1)}>Previous devices</button>
@@ -98,7 +103,7 @@ function Editor({ item, live, done }: { item?: Service; live: boolean; done: () 
   </form>;
 }
 
-export function Services({ data }: { data: Overview }) {
+export function Services({ data, refresh }: { data: Overview; refresh: () => void }) {
   const [rows, show] = useState<Service[]>([]);
   const [editor, edit] = useState<number>();
   const [selected, select] = useState<number>();
@@ -161,8 +166,8 @@ export function Services({ data }: { data: Overview }) {
     {denied && <small role="alert">Notifications unavailable. Review service changes in Incidents.</small>}
     {!rows.length && !failed && <p>Track website access and provider reports independently.</p>}
     {editor !== undefined && (!editor || item) &&
-      <Editor key={editor} item={item} live={data.mode === "live"} done={() => edit(undefined)} />}
-    {rows.map(s => <article key={s.id}>
+      <Editor key={editor} item={item} live={data.mode === "live"} done={() => { edit(undefined); refresh(); }} />}
+    {rows.map(s => <article key={s.id} id={"service-" + s.id}>
       <div className="fields">
         <div><strong>{s.name}</strong><small>{[s.website, s.status_host].filter(Boolean).join(" · ")}</small>
           <small>Every {s.minutes} min · {s.devices.length} linked devices</small></div>
