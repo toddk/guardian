@@ -129,6 +129,7 @@ function App() {
 }
 
 function Dashboard({ lock }: { lock: () => void }) {
+  const [serviceTarget, viewService] = useState<{ id: number }>();
   const [settings, open] = useState(false);
   const [revision, refresh] = useState(0);
   const [selected, setSelected] = useState("");
@@ -253,9 +254,9 @@ function Dashboard({ lock }: { lock: () => void }) {
             )}
           </section>
         </div>
-        <Services data={data} refresh={() => refresh(n => n + 1)} />
+        <Services data={data} target={serviceTarget} refresh={() => refresh(n => n + 1)} />
         <Incidents data={data} />
-        <Inventory data={data} refresh={() => refresh(n => n + 1)} />
+        <Inventory data={data} viewService={id => viewService({ id })} refresh={() => refresh(n => n + 1)} />
         <footer>
           <strong>Collectors</strong>
           {data.collectors.map((c) => (

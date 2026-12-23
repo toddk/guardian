@@ -180,6 +180,13 @@ image to use the new maintenance commands.
 
 [Inventory and deployment notes](device-inventory.md)
 
+## 4.10. Service search and device dialogs
+
+- [x] Filter services by destination, linked device and latest checks.
+- [x] Separate website results from provider reports and keep alerts independent of filters.
+- [x] Edit devices and services in dialogs and preserve inventory filters.
+- [ ] Verify the updated dashboard on the Pi.
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.
