@@ -13,7 +13,10 @@ discovery and monitoring before enabling either.
    A partial address searches the last observed IP.
 2. Combine category, trust, monitoring and service filters. Select
    **Uncategorized** to find devices you have not organized yet.
-3. Select a device name and confirm its MAC and interface before editing.
+3. Select a device row to open its dialog. Confirm its MAC and interface
+   in **Details** before editing. Switch to **Diagnostics** or **History**
+   without losing your draft. Close or press Escape to discard unsaved
+   edits and return to the filtered list.
    Give it a friendly name, choose or type a category such as Fitness,
    and use the separate label for a room or group. Clear the category
    to return it to Uncategorized. Select trust and optional monitoring,

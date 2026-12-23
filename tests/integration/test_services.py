@@ -248,3 +248,32 @@ async def test_device_link_timing_preserves_existing_checks(store):
         assert any(e["source"] == "service" for e in current["evidence"])
         assert (await api.get(PATH)).json()[0]["devices"] == [1, 2]
         assert len((await api.get(PATH+"/1/history")).json()) == 2
+
+
+@pytest.mark.anyio
+async def test_linked_device_search_data_tracks_inventory(store):
+    fixtures = Fixtures()
+    await run_once(store, fixtures, "inventory")
+    async with client(store, Settings()) as api:
+        created = await api.post(PATH, json=dict(CONFIG, devices=[2]), headers=AUTH)
+        assert created.status_code == 201
+        service, = (await api.get(PATH)).json()
+        device, = service["linked_devices"]
+        assert device["id"] == 2 and device["ip"] == "192.0.2.11"
+        await run_once(store, fixtures, "inventory")
+        edit = await api.patch("/api/v1/devices/2", headers=AUTH, json={
+            "display_name": "Gym speaker", "label": "Upstairs", "category": "Audio",
+            "trust_status": "unknown", "monitored": False,
+        })
+        assert edit.is_success
+        store.dispose()
+        service, = (await api.get(PATH)).json()
+        assert service["linked_devices"] == [{
+            "id": 2, "display_name": "Gym speaker", "label": "Upstairs", "category": "Audio",
+            "hostname": "kitchen-speaker.local", "ip": "192.0.2.42", "mac": "02:00:00:00:00:11",
+        }]
+        assert "linked_devices" not in (await api.get(PATH + "/changes")).json()[0]["config"]
+        updated = await api.patch(PATH + "/1", json=dict(CONFIG, devices=[]), headers=AUTH)
+        assert updated.is_success
+        service, = (await api.get(PATH)).json()
+        assert service["linked_devices"] == []

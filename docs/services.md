@@ -5,6 +5,18 @@ status feed, or both. A service can stand alone or link to several devices.
 The same device can have multiple services. No model or subscription is
 required for website, Statuspage, RSS or Atom checks.
 
+## Find a service
+
+Search by service name, website, status host or provider. You can also
+search by a linked device’s name, hostname, label, category, MAC, last
+observed IP or exact inventory number such as `#12`. Expand the linked
+device count to see names and addresses.
+
+Combine **Linked devices** and **Checks** to narrow results. Website
+failures and provider reports appear separately. **Pending or uncertain**
+includes missing, stale and unknown checks. Filtering only changes the
+list you see. Monitoring and alerts continue for all services.
+
 ## Associate devices
 
 Open **Linked devices** in the service editor and search for a device by

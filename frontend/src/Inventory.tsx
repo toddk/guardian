@@ -1,3 +1,4 @@
+import { Modal } from "./Modal.tsx";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { availability, managementHeaders, read, stamp, type Device, type InventoryPage, type Overview } from "./data.ts";
 import { Diagnostics } from "./Diagnostics.tsx";
@@ -54,7 +55,8 @@ function Alerts({ data }: { data: Overview }) {
   );
 }
 
-function Edit({ device, monitoring, services, refresh }: {
+function Edit({ device, monitoring, services, refresh, close }: {
+  close: () => void;
   services: InventoryPage["services"];
   device: Device; monitoring: boolean; refresh: () => void;
 }) {
@@ -96,7 +98,7 @@ function Edit({ device, monitoring, services, refresh }: {
     } finally { setSaving(false); }
   }
   return (
-    <form onSubmit={submit}>
+    <form className="device-edit" onSubmit={submit}>
       <label>Friendly name<input name="name" required maxLength={64} defaultValue={device.display_name} /></label>
       <label>Category<input name="category" maxLength={40} list="device-categories"
         placeholder="Choose or type a category" defaultValue={device.category} /></label>
@@ -114,7 +116,7 @@ function Edit({ device, monitoring, services, refresh }: {
         {services.length ? services.map(s => <label key={s.id}>
           <input type="checkbox" name="service" value={s.id} defaultChecked={device.service_ids.includes(s.id)} />
           {s.name}
-        </label>) : <small><a href="#services">Add a monitored service</a> to link it here.</small>}
+        </label>) : <small><a href="#services" onClick={close}>Add a monitored service</a> to link it here.</small>}
       </fieldset>
       <button disabled={saving}>Save device</button>
       <small role="status">{message}</small>
@@ -123,13 +125,13 @@ function Edit({ device, monitoring, services, refresh }: {
 }
 
 const size = 6;
-function History({ device, data, services, saved }: {
+function DeviceDetails({ device, data, services, saved, close }: {
+  close: () => void;
   device: Device; data: Overview; services: InventoryPage["services"]; saved: () => void;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState("Details");
   const [detail, show] = useState<Detail>();
   const [page, setPage] = useState(0);
-  const [reload, refresh] = useState(0);
   const [failed, fail] = useState(false);
   useEffect(() => {
     let active = true;
@@ -137,56 +139,59 @@ function History({ device, data, services, saved }: {
       .then(value => { if (active) { show(value); fail(false); } })
       .catch(() => { if (active) fail(true); });
     return () => { active = false; };
-  }, [device, page, reload]);
-  const ready = !!detail;
-  useEffect(() => {
-    if (ready) panel.current?.scrollIntoView({ block: "nearest" });
-  }, [ready]);
+  }, [device, page]);
   if (!detail) return <p>{failed ? "Device details unavailable." : "Loading device…"}</p>;
   const more = [detail.checks, detail.observations, detail.changes].some(list => list.length > size);
   return (
-    <div ref={panel} className="incident-detail">
-      <div className="row">
-        <strong>{detail.display_name} · {detail.trust_status}{detail.label && " · " + detail.label}</strong>
-        <small>First observed {stamp(detail.first_seen)}</small>
+    <div className="device-details">
+      <div className="row device-views" role="group" aria-label="Device views">
+        {["Details", "Diagnostics", "History"].map(name =>
+          <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
       </div>
-      <small>Device #{detail.id} · {detail.interface} · {detail.mac} · Last IP {detail.ip}</small>
-      <p>{detail.hostname || "No hostname"} · {detail.vendor_hint || "No manufacturer hint"}</p>
-      <small>Names and manufacturer hints can be misleading. A cached address or missed ping alone cannot establish availability.</small>
-      {data.device_edits
-        ? <Edit key={JSON.stringify([detail.display_name, detail.category, detail.label,
-            detail.trust_status, detail.monitored, detail.service_ids])} device={detail} services={services} monitoring={data.monitoring}
-            refresh={() => { setPage(0); refresh(n => n + 1); saved(); }} />
-        : <p>Editing unavailable. Refresh your session.</p>}
-      {!data.monitoring && <small>Device checks are disabled in the live configuration.</small>}
       {failed && <p role="alert">Could not refresh device details.</p>}
-      <Diagnostics key={detail.service_ids.join(",")} device={detail} checks={detail.checks.slice(0, size)} />
-      <h3>Observations and address changes</h3>
-      <ul className="evidence">
-        {detail.observations.slice(0, size).map((o, i) => (
-          <li key={i}><time>{stamp(o.observed_at)}</time><span>
-            {o.previous_ip && o.previous_ip !== o.ip && <strong>{o.previous_ip} → </strong>}
-            {o.ip} {o.hostname}</span><span>{o.source}</span></li>
-        ))}
-      </ul>
-      {detail.checks.length > 0 && <>
-        <h3>Reachability checks</h3>
-        <ul className="evidence">{detail.checks.slice(0, size).map(c => (
-          <li key={c.checked_at}><time>{stamp(c.checked_at)}</time><span>{c.ip}</span>
-            <span>{c.status} {c.reason}</span></li>
-        ))}</ul>
-      </>}
-      {detail.changes.length > 0 && <details>
-        <summary>Device edit history</summary>
-        <ul className="evidence">{detail.changes.slice(0, size).map(c => (
-          <li key={c.changed_at}><time>{stamp(c.changed_at)}</time><span>{c.display_name}{c.category && " · " + c.category}{c.label && " · " + c.label}</span>
-            <span>{c.trust_status} · {c.monitored ? "monitored" : "unmonitored"}</span></li>
-        ))}</ul>
-      </details>}
-      {(page > 0 || more) && <div className="row pager">
-        <button disabled={!page} onClick={() => setPage(page - 1)}>Newer history</button>
-        <button disabled={!more} onClick={() => setPage(page + 1)}>Older history</button>
-      </div>}
+      <div hidden={view !== "Details"}>
+        <small>First observed {stamp(detail.first_seen)}</small>
+        <small>Device #{detail.id} · {detail.interface} · {detail.mac} · Last IP {detail.ip}</small>
+        <p>{detail.hostname || "No hostname"} · {detail.vendor_hint || "No manufacturer hint"}</p>
+        <small>Names and manufacturer hints can be misleading. A cached address or missed ping alone cannot establish availability.</small>
+        {data.device_edits
+          ? <Edit key={JSON.stringify([detail.display_name, detail.category, detail.label,
+              detail.trust_status, detail.monitored, detail.service_ids])} device={detail} services={services} monitoring={data.monitoring}
+              refresh={saved} close={close} />
+          : <p>Editing unavailable. Refresh your session.</p>}
+        {!data.monitoring && <small>Device checks are disabled in the live configuration.</small>}
+      </div>
+      <div hidden={view !== "Diagnostics"}>
+        <Diagnostics key={detail.service_ids.join(",")} device={detail} checks={detail.checks.slice(0, size)} />
+      </div>
+      <div hidden={view !== "History"}>
+        <h3>Observations and address changes</h3>
+        <ul className="evidence">
+          {detail.observations.slice(0, size).map((o, i) => (
+            <li key={i}><time>{stamp(o.observed_at)}</time><span>
+              {o.previous_ip && o.previous_ip !== o.ip && <strong>{o.previous_ip} → </strong>}
+              {o.ip} {o.hostname}</span><span>{o.source}</span></li>
+          ))}
+        </ul>
+        {detail.checks.length > 0 && <>
+          <h3>Reachability checks</h3>
+          <ul className="evidence">{detail.checks.slice(0, size).map(c => (
+            <li key={c.checked_at}><time>{stamp(c.checked_at)}</time><span>{c.ip}</span>
+              <span>{c.status} {c.reason}</span></li>
+          ))}</ul>
+        </>}
+        {detail.changes.length > 0 && <details>
+          <summary>Device edit history</summary>
+          <ul className="evidence">{detail.changes.slice(0, size).map(c => (
+            <li key={c.changed_at}><time>{stamp(c.changed_at)}</time><span>{c.display_name}{c.category && " · " + c.category}{c.label && " · " + c.label}</span>
+              <span>{c.trust_status} · {c.monitored ? "monitored" : "unmonitored"}</span></li>
+          ))}</ul>
+        </details>}
+        {(page > 0 || more) && <div className="row pager">
+          <button disabled={!page} onClick={() => setPage(page - 1)}>Newer history</button>
+          <button disabled={!more} onClick={() => setPage(page + 1)}>Older history</button>
+        </div>}
+      </div>
     </div>
   );
 }
@@ -196,10 +201,12 @@ const suggestions = ["Computer", "Phone", "Tablet", "Network equipment", "TV & m
   "Fitness", "Camera", "Printer", "Game console", "Other"];
 const empty = { q: "", category: "", trust: "", monitored: "", service: "" };
 
-export function Inventory({ data, refresh }: { data: Overview; refresh: () => void }) {
+export function Inventory({ data, refresh, viewService }: {
+  data: Overview; refresh: () => void; viewService: (id: number) => void;
+}) {
   const [filters, filter] = useState(empty);
   const [page, setPage] = useState(0);
-  const [selected, select] = useState<number>();
+  const [selected, select] = useState<Device>();
   const [result, setResult] = useState<InventoryPage>();
   const [failed, fail] = useState(false);
   const [message, report] = useState("");
@@ -207,7 +214,8 @@ export function Inventory({ data, refresh }: { data: Overview; refresh: () => vo
   const services = result?.services ?? [];
   const categories = result?.categories ?? [];
   const total = result?.total ?? 0;
-  const current = devices.find(d => d.id === selected);
+  const current = devices.find(d => d.id === selected?.id) ?? selected;
+  const close = () => select(undefined);
   const filtered = Object.values(filters).some(Boolean);
   function change(next: typeof filters, index = 0) {
     select(undefined);
@@ -267,9 +275,6 @@ export function Inventory({ data, refresh }: { data: Overview; refresh: () => vo
           {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select></label>
       </div>
-      <datalist id="device-categories">
-        {[...new Set([...categories, ...suggestions])].map(c => <option key={c} value={c} />)}
-      </datalist>
       <div className="row">
         <small role="status">{message} {result ? total + " of " + data.device_count + " devices" : "Loading inventory…"}</small>
         {filtered && <button onClick={() => change(empty)}>Clear filters</button>}
@@ -282,13 +287,20 @@ export function Inventory({ data, refresh }: { data: Overview; refresh: () => vo
             <thead><tr>{["Device", "Category & services", "Last IPv4", "MAC address", "Trust", "Last observed", "Reachability"].map(h =>
               <th key={h}>{h}</th>)}</tr></thead>
             <tbody>{devices.map(d => (
-              <tr key={d.id}>
-                <td><button aria-expanded={selected === d.id}
-                  onClick={() => select(selected === d.id ? undefined : d.id)}>
+              <tr key={d.id} onClick={event => {
+                if ((event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
+                event.currentTarget.querySelector("button")?.click();
+              }}>
+                <td><button aria-haspopup="dialog" onClick={event => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  select(d);
+                }}>
                   {d.display_name}</button><small>#{d.id} · {d.label || d.hostname || d.vendor_hint || d.interface}</small></td>
                 <td>{d.category || "Uncategorized"}
                   {services.filter(s => d.service_ids.includes(s.id)).map(s =>
-                    <small key={s.id}><a href={"#service-" + s.id}>{s.name}</a></small>)}</td>
+                    <small key={s.id}><a href={"#service-" + s.id} onClick={event => {
+                      if (!event.metaKey && !event.ctrlKey && !event.shiftKey) viewService(s.id);
+                    }}>{s.name}</a></small>)}</td>
                 <td>{d.ip}<small>{d.interface}</small>
                   {result?.address_query && result.address_query !== d.ip &&
                     <small className="previous-address">Formerly {result.address_query}</small>}</td>
@@ -301,8 +313,13 @@ export function Inventory({ data, refresh }: { data: Overview; refresh: () => vo
         </div>
       </>}
       {result && !devices.length && <p>{filtered ? "No devices match these filters." : "No eligible neighbors observed yet."}</p>}
-      {current && <History key={current.id} device={current} data={data} services={services}
-        saved={() => { report("Device saved."); refresh(); }} />}
+      {current && <Modal title={current.display_name} close={close}>
+        <datalist id="device-categories">
+          {[...new Set([...categories, ...suggestions])].map(c => <option key={c} value={c} />)}
+        </datalist>
+        <DeviceDetails device={current} data={data} services={services} close={close}
+          saved={() => { close(); report("Device saved."); refresh(); }} />
+      </Modal>}
       {total > pageSize && <div className="row pager">
         <button disabled={!page} onClick={() => change(filters, page - 1)}>Previous</button>
         <small>Page {page + 1} of {Math.ceil(total / pageSize)}</small>

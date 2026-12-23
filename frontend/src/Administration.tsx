@@ -1,4 +1,5 @@
-import { useRef, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Modal } from "./Modal.tsx";
 import { buildLabel, managementHeaders, read, stamp, type Overview } from "./data.ts";
 
 export type Access = Pick<Overview, "enrolled" | "signed_in">;
@@ -267,34 +268,13 @@ function Preferences({ data, refresh, close }: SettingsProps) {
 
 export function Administration({ data, refresh, close, signOut }: SettingsProps & { signOut: () => void }) {
   const [error, report] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const element = dialog.current!;
-    const trigger = document.activeElement;
-    element.showModal();
-    element.querySelector<HTMLButtonElement>("[data-close]")?.focus();
-    return () => {
-      element.close();
-      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
-    };
-  }, []);
-  return <dialog ref={dialog} className="administration" aria-labelledby="settings-title"
-    onCancel={close} onClick={event => {
-      if (event.target === dialog.current) close();
-    }}>
-    <div className="settings-content">
-      <div className="row">
-        <h2 id="settings-title">Settings</h2>
-        <div className="row">
-          <button onClick={async () => {
-            try { await send("logout", {}); signOut(); }
-            catch { report("Sign out failed. Please retry."); }
-          }}>Sign out</button>
-          <button data-close aria-label="Close settings" onClick={close}>Close</button>
-        </div>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <Preferences data={data} refresh={refresh} close={close} />
-    </div>
-  </dialog>;
+  return <Modal title="Settings" close={close} className="administration" actions={
+    <button onClick={async () => {
+      try { await send("logout", {}); signOut(); }
+      catch { report("Sign out failed. Please retry."); }
+    }}>Sign out</button>
+  }>
+    {error && <p role="alert">{error}</p>}
+    <Preferences data={data} refresh={refresh} close={close} />
+  </Modal>;
 }

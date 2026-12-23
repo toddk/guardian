@@ -15,7 +15,18 @@ class Check(Reading):
     checked: datetime
 
 
+class LinkedDevice(BaseModel):
+    id: int
+    display_name: str
+    label: str
+    category: str
+    hostname: str | None
+    mac: str
+    ip: str | None
+
+
 class Service(Monitor):
+    linked_devices: list[LinkedDevice]
     id: int
     latest: list[Check]
     opened: int | None
@@ -38,6 +49,16 @@ Offset = Annotated[int, Query(ge=0, le=1000000)]
 
 
 def current(db: Connection, now: float) -> list[Service]:
+    # Fetch only linked devices, independent of the current inventory page.
+    links: dict[int, list[LinkedDevice]] = {}
+    for link in db.execute(text("""
+        SELECT l.service_id,d.id,d.display_name,d.label,d.category,d.hostname,d.mac,
+               (SELECT ip FROM device_observations WHERE device_id=d.id
+                ORDER BY observed_at DESC,id DESC LIMIT 1) AS ip
+        FROM service_devices l JOIN devices d ON d.id=l.device_id
+        ORDER BY d.display_name COLLATE NOCASE,d.id
+    """)).mappings():
+        links.setdefault(link["service_id"], []).append(LinkedDevice.model_validate(link))
     result = []
     for row in db.execute(text("SELECT * FROM services ORDER BY id LIMIT 20")):
         cfg = Monitor.model_validate_json(row.config)
@@ -58,6 +79,7 @@ def current(db: Connection, now: float) -> list[Service]:
             FROM incidents WHERE dedupe_key LIKE :key
         """), params).one()
         result.append(Service(**cfg.model_dump(), id=row.id, latest=latest,
+                              linked_devices=links.get(row.id, []),
                               opened=opened, recovered=recovered))
     return result
 
