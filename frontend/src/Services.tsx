@@ -10,6 +10,65 @@ type Service = {
   notify_outage: boolean; notify_recovery: boolean; opened: number | null; recovered: number | null;
 };
 
+const Services: React.FC<{ data: Overview; refresh: () => void }> = ({ data, refresh }) => {
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(event.target.value);
+  };
+
+  const [rows, show] = useState<Service[]>([]);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const list = await read<Service[]>("services");
+        if (active) show(list);
+      } catch { if (active) fail(true); }
+    }
+    load();
+    return () => { active = false; };
+  }, [data, editor, selected, offset, alerts]);
+
+  const filteredServices = rows.filter(service =>
+    service.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <section className="services" id="services">
+      <div className="row">
+        <h2>Monitored services <em>{filteredServices.length}</em></h2>
+        {data.service_alerts_enabled && filteredServices.length > 0 && "Notification" in window && <button aria-pressed={alerts}
+          onClick={toggleAlerts}>
+          {alerts ? "Disable" : "Enable"} service alerts for this tab</button>}
+        {data.device_edits && editor === undefined && <button onClick={() => edit(0)}>Add service</button>}
+      </div>
+      {failed && <p role="alert">Service updates unavailable. Displayed results may be stale.</p>}
+      {denied && <small role="alert">Notifications unavailable. Review service changes in Incidents.</small>}
+      {!filteredServices.length && !failed && <p>Track website access and provider reports independently.</p>}
+      {editor !== undefined && (!editor || item) &&
+        <Editor key={editor} item={item} live={data.mode === "live"} done={() => { edit(undefined); refresh(); }} />}
+      {filteredServices.map(s => <article key={s.id} id={"service-" + s.id}>
+        <div className="fields">
+          <div><strong>{s.name}</strong><small>{[s.website, s.status_host].filter(Boolean).join(" · ")}</small>
+            <small>Every {s.minutes} min · {s.devices.length} linked devices</small></div>
+          {s.latest.length ? s.latest.map(c => <Result key={c.source} check={c} />) : <small>Awaiting checks</small>}
+          <div><button aria-expanded={selected === s.id} onClick={() => {
+            setHistory([]); page(0); select(selected === s.id ? undefined : s.id);
+          }}>History</button> {data.device_edits && <button onClick={() => edit(s.id)}>Edit</button>}</div>
+        </div>
+        {!failed && <small className="assessment">{serviceAssessment(s.latest, data)}</small>}
+        {selected === s.id && <div className="comparison">
+          {history.slice(0, 10).map((c, i) => <Result key={i} check={c} />)}
+          <button disabled={!offset} onClick={() => page(offset-10)}>Newer</button>
+          <button disabled={history.length <= 10} onClick={() => page(offset+10)}>Older</button>
+        </div>}
+      </article>)}
+      {!!filteredServices.length && <small>Website checks measure access from Guardian. Provider reports can lag or affect only some features.</small>}
+    </section>
+  );
+};
+
 function Result({ check }: { check: Check }) {
   return <div>
     <strong>{check.source} · {check.status.replaceAll("_", " ")}</strong>
