@@ -3,6 +3,7 @@ import { investigationHeaders, investigationPending, read, stamp } from "./data.
 import { answer, questions, type AuditedTool } from "./questions.ts";
 
 const localErrors: Record<string, string> = {
+  invalid_arguments: "Ollama returned fields that did not match the requested tool. Guardian blocked the call. Expand the run to see the tool, then start a new investigation.",
   ollama_local_only_required: "Restart Ollama with OLLAMA_NO_CLOUD=1. No evidence was sent on this step.",
   ollama_status_unsupported: "Update Ollama to a version that reports local-only status.",
   ollama_model_missing: "Check the installed model name with ollama list on the laptop.",
