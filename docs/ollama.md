@@ -76,6 +76,17 @@ After the last failed attempt, wake the laptop and request a fresh investigation
 A missing model or a failed local-only check needs correction before retrying.
 An invalid response or unsupported citation cannot become an accepted report.
 
+If a run shows `invalid_arguments`, Ollama answered but supplied fields
+that did not match the requested tool. Expand the attempt and its run
+details to see the denied tool. Guardian omits rejected argument values
+from the audit. Start a new investigation to retry a failed job.
+
+Guardian limits each Ollama decision to the argument combinations for
+the available tools. Device and service lookups use identifiers already
+seen in the evidence or earlier results. Device reviews and the last
+decision of an investigation allow only a findings report. The worker
+checks every response separately before executing a tool.
+
 Changing the local destination cancels pending Ollama work. A request already
 sent may finish. The worker rechecks provider permissions between decisions.
 Changing providers never transfers an existing local job to a cloud provider.

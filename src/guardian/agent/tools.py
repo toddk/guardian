@@ -21,6 +21,7 @@ TOOLS = ("get_device_inventory", "get_device_history", "get_recent_events",
          "get_network_baseline", "get_probe_history", "test_connectivity",
          "resolve_dns", "record_findings", "get_monitored_services", "get_device_services",
          "get_service_status", "get_service_history", "get_service_incidents")
+DEVICE_TOOLS = ("get_device_history", "get_device_services")
 SERVICE_TOOLS = ("get_service_status", "get_service_history", "get_service_incidents")
 ACTIVE = ("test_connectivity", "resolve_dns")
 ERRORS = {"timeout", "nxdomain", "servfail", "refused", "tls", "dns_failed", "blocked_address",
@@ -142,7 +143,7 @@ class Dispatcher:
                 raise Denied("service_denied")
         elif decision.target is not None:
             raise Denied("invalid_arguments")
-        if tool in ("get_device_history", "get_device_services"):
+        if tool in DEVICE_TOOLS:
             if decision.device_id not in self.devices:
                 raise Denied("device_denied")
         elif decision.device_id is not None:

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from guardian.agent.providers import INSTRUCTIONS
 from guardian.agent.schema import Decision, Denied, Unavailable
-from guardian.agent.tools import TOOLS, Record
+from guardian.agent.tools import ACTIVE, DEVICE_TOOLS, SERVICE_TOOLS, TOOLS, Record
 from guardian.collectors import linux
 from guardian.config import Live
 
@@ -38,6 +38,44 @@ async def bounded(response: httpx.Response) -> bytes:
     return bytes(body)
 
 
+def decision_schema(context: Record) -> Record:
+    """Constrain generation per tool. Dispatcher still validates every returned decision."""
+    schema = Decision.model_json_schema()
+    choices: list[Record] = []
+    null = {"type": "null"}
+
+    def offer(tools: tuple[str, ...], *, target: Record | None = None,
+              device: Record | None = None, findings: Record | None = None) -> None:
+        choices.append({
+            "type": "object", "additionalProperties": False, "required": schema["required"],
+            "properties": {
+                "tool": {"type": "string", "enum": list(tools)},
+                "target": target or null, "device_id": device or null, "findings": findings or null,
+            },
+        })
+
+    offer(("record_findings",), findings={"$ref": "#/$defs/Findings"})
+    if context["kind"] != "device_review" and context["calls_remaining"] > 1:
+        reads = tuple(tool for tool in TOOLS
+                      if tool not in (*ACTIVE, *DEVICE_TOOLS, *SERVICE_TOOLS, "record_findings"))
+        offer(reads)
+        records = [*context["evidence"], *(row for result in context["results"]
+                                          for row in result["records"])]
+        devices = sorted({row["device_id"] for row in records if "device_id" in row})
+        services = sorted({row["target"] for row in records
+                           if row.get("target", "").startswith("service-")})
+        if devices:
+            offer(DEVICE_TOOLS, device={"type": "integer", "enum": devices})
+        if services:
+            offer(SERVICE_TOOLS, target={"type": "string", "enum": services})
+        for tool in ACTIVE:
+            targets = [alias for alias in context["active_targets"]
+                       if tool != "resolve_dns" or alias != "gateway"]
+            if targets:
+                offer((tool,), target={"type": "string", "enum": targets})
+    return {"$defs": schema["$defs"], "anyOf": choices}
+
+
 class OllamaProvider:
     def __init__(self, scope: Live, host: str, model: str) -> None:
         self.scope = scope
@@ -48,10 +86,8 @@ class OllamaProvider:
 
     async def next(self, context: Record, remaining: int) -> Decision:
         cap = min(1200, remaining // 2)
-        schema = Decision.model_json_schema()
-        schema["properties"]["tool"]["enum"] = list(TOOLS)
         payload = {
-            "model": self.model, "stream": False, "think": False, "format": schema,
+            "model": self.model, "stream": False, "think": False, "format": decision_schema(context),
             "options": {"temperature": 0, "num_predict": cap, "num_ctx": 8192},
             "messages": [
                 {"role": "system", "content": INSTRUCTIONS},

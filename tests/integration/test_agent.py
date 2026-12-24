@@ -9,9 +9,11 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from dashboard import DashboardTransport
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 from sqlalchemy import text
 
+from guardian.agent.ollama import decision_schema
 from guardian.agent.providers import Fake
 from guardian.agent.queue import claim, enqueue, finish
 from guardian.agent.schema import Decision, Unavailable
@@ -420,9 +422,16 @@ async def test_ollama_multistep_sanitized_and_audited(store, scope, monkeypatch)
         body = json.loads(request.content)
         assert body["model"] == "qwen3:8b" and body["stream"] is False
         assert body["options"]["num_predict"] <= 1200
-        assert "record_findings" in body["format"]["properties"]["tool"]["enum"]
+        validator = Draft202012Validator(body["format"])
         context = json.loads(body["messages"][1]["content"])
         decision = await Fake().next(context, 32000)
+        validator.validate(decision.model_dump())
+        assert not validator.is_valid(choose("get_probe_history", "gateway").model_dump())
+        assert not validator.is_valid(choose("test_connectivity", "gateway").model_dump())
+        assert not validator.is_valid(choose("record_findings").model_dump())
+        if decision.findings:
+            assert not validator.is_valid(dict(decision.model_dump(), device_id=1))
+            assert not validator.is_valid(dict(decision.model_dump(), tool="get_probe_history"))
         return httpx.Response(200, json={
             "message": {"role": "assistant", "content": decision.model_dump_json()},
             "done": True, "done_reason": "stop", "prompt_eval_count": 120, "eval_count": 50,
@@ -450,6 +459,7 @@ async def test_ollama_multistep_sanitized_and_audited(store, scope, monkeypatch)
     ("malformed", "invalid_output", 1),
     ("oversize", "invalid_output", 1),
     ("denied", "unknown_tool", 1),
+    ("wrong_fields", "invalid_arguments", 1),
     ("self", "target_denied", 0),
     ("budget", "token_limit", 0),
 ])
@@ -475,7 +485,8 @@ async def test_ollama_fails_closed(store, scope, monkeypatch, case, error, posts
         return httpx.Response(200, json={
             "done": True, "done_reason": "stop", "prompt_eval_count": 7, "eval_count": 3,
             "message": {"role": "assistant", "content":
-                        choose("unsupported_action").model_dump_json() if case == "denied" else "{"},
+                        choose("get_probe_history", "secret").model_dump_json() if case == "wrong_fields"
+                        else choose("unsupported_action").model_dump_json() if case == "denied" else "{"},
         })
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
@@ -487,6 +498,8 @@ async def test_ollama_fails_closed(store, scope, monkeypatch, case, error, posts
     urls = [] if case in {"self", "budget"} else ["http://192.168.1.50:11434/api/status"]
     assert requests == urls + ["http://192.168.1.50:11434/api/chat"] * posts
     assert query(store, "SELECT error_code FROM agent_runs")[0] == error
+    if case == "wrong_fields":
+        assert query(store, "SELECT decision,arguments FROM tool_executions") == ("denied", "{}")
     status = "deferred" if error == "provider_unavailable" else "failed"
     assert query(store, "SELECT status,provider FROM jobs") == (status, "ollama")
 
@@ -526,3 +539,23 @@ async def test_local_permission_revoked_between_turns(store, scope, monkeypatch)
     assert calls == ["/api/status", "/api/chat"]
     assert query(store, "SELECT error_code FROM agent_runs")[0] == "settings_changed"
     assert query(store, "SELECT count(*) FROM tool_executions")[0] == 0
+
+
+def test_ollama_schema_scopes_each_tool_to_current_evidence():
+    context = {"kind": "gateway", "calls_remaining": 3, "evidence": [{"device_id": 3}],
+               "results": [{"records": [{"target": "service-4"}]}],
+               "active_targets": ["gateway", "host-1"]}
+    schema = decision_schema(context)
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    for valid in (choose("get_network_baseline"), choose("get_device_services", device_id=3),
+                  choose("get_service_status", "service-4"), choose("resolve_dns", "host-1"),
+                  choose("test_connectivity", "gateway")):
+        validator.validate(valid.model_dump())
+    for invalid in (choose("get_device_history", device_id=4), choose("get_device_services"),
+                    choose("get_service_status", "service-5"), choose("resolve_dns", "gateway"),
+                    choose("get_device_history", "host-1", 3), choose("get_recent_events", device_id=3)):
+        assert not validator.is_valid(invalid.model_dump())
+    for update in ({"kind": "device_review"}, {"calls_remaining": 1}):
+        options = decision_schema({**context, **update})["anyOf"]
+        assert [option["properties"]["tool"]["enum"] for option in options] == [["record_findings"]]
