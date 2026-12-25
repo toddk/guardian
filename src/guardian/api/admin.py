@@ -65,6 +65,8 @@ class Deployment(BaseModel):
 class Panel(BaseModel):
     revision: int
     values: dict[str, Any]
+    gateway: str | None
+    resolver: str | None
     interface: str | None
     used_bytes: int
     free_bytes: int
@@ -178,6 +180,8 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
             events = [Event(occurred=e.occurred, action=e.action, fields=json.loads(e.fields))
                       for e in db.execute(text("SELECT * FROM admin_events ORDER BY id DESC LIMIT 20"))]
         return Panel(revision=row.revision, values=options(config), events=events,
+                     gateway=str(config.live.gateway) if config.live else None,
+                     resolver=str(config.live.resolver) if config.live else None,
                      interface=config.live.interface if config.live else None,
                      used_bytes=size*pages, free_bytes=shutil.disk_usage(
                          Path(store.url.database or ".").parent).free, deployment=deployment())
@@ -224,6 +228,8 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                 # Pin the destination even when it happens to match a YAML default.
                 overrides.update(agent_provider="ollama", ollama_host=config.ollama_host,
                                  ollama_model=config.ollama_model)
+            if config.live and config.live.restriction_control:
+                overrides.update(allowed_hosts=after["allowed_hosts"])
             overrides["_network"] = network(base)
             with store.begin() as db:
                 revision = db.scalar(text("""

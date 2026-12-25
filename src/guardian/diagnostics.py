@@ -90,7 +90,7 @@ def related(db: Connection, device_id: int, interface: str, at: float) -> list[E
         FROM incidents i JOIN network_events e ON e.id=i.event_id
         WHERE i.opened_at<=:at AND (i.state='open' OR i.updated_at>=:since)
           AND (i.dedupe_key='device_reachability:'||:device OR
-               (e.type IN ('gateway','dns','external','latency','stale_collector')
+               (e.type IN ('gateway','dns','external','latency','stale_collector','restriction')
                 AND (e.type='stale_collector' OR
                      json_extract(e.evidence_refs,'$[0].vantage')=:interface)))
         ORDER BY (i.state='open' OR i.updated_at>:at) DESC,i.opened_at DESC,i.id DESC LIMIT 8
@@ -132,6 +132,8 @@ def assess(checks: list[Evidence], network: list[Evidence], peers: list[Evidence
         limits.append("No other monitored device was checked in this round.")
     ongoing = next((i for i in incidents if i.status == "open"
                     and i.related_type != "device_reachability"), None)
+    if any(i.related_type == "restriction" for i in incidents):
+        limits.append("A DNS restriction signal on the Pi cannot establish filtering on this device.")
     if ongoing:
         steps.append(f"Review network incident #{ongoing.record_id} open at the time of this check.")
     if gateway.status == "error":

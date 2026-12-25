@@ -13,7 +13,7 @@ FIELDS = (*GENERAL, "gateway_seconds", "external_seconds", "inventory_seconds", 
           "agent_provider", "agent_model", "ollama_host", "ollama_model", "agent_auto",
           "agent_active_probes", "agent_seconds",
           "agent_token_limit", "agent_max_calls", "raw_days", "hourly_days", "incident_days")
-LIVE = ("allowed_hosts", "arp_targets", "discovery", "mdns", "monitoring")
+LIVE = ("restriction_control", "allowed_hosts", "arp_targets", "discovery", "mdns", "monitoring")
 
 
 def network(base: Settings) -> list[str]:

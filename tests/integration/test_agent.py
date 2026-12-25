@@ -559,3 +559,50 @@ def test_ollama_schema_scopes_each_tool_to_current_evidence():
     for update in ({"kind": "device_review"}, {"calls_remaining": 1}):
         options = decision_schema({**context, **update})["anyOf"]
         assert [option["properties"]["tool"]["enum"] for option in options] == [["record_findings"]]
+
+
+async def test_restriction_recurrence_recovery_and_private_evidence(store, scope):
+    config = laptop(scope.model_copy(update={"restriction_control": "1.1.1.1"}))
+    start = int(time.time()) - 3*86400
+
+    def comparison(at, error="timeout"):
+        rows = [Probe(role+"_"+protocol, "one.example", "eth0", address,
+                      "error" if error else "ok", None, error)
+                for role, address in (("router", "192.168.1.1"), ("public", "9.9.9.9"))
+                for protocol in ("udp", "tcp")]
+        rows.append(Probe("direct_https", "1.1.1.1", "eth0", None, "ok", 9))
+        persist(store, "restriction", at, rows, settings=config)
+
+    async with api(store, config) as dashboard:
+        for day in range(3):
+            now = start + day*86400
+            # Simulate healthy intervening heartbeats without inserting a day of probes.
+            with store.begin() as db:
+                db.execute(text("UPDATE collectors SET completed_at=:t"), {"t": now-1})
+            comparison(now, "ede_blocked")
+            comparison(now+1)
+            comparison(now+2)
+            store.dispose()
+            assert query(store, "SELECT count(*) FROM incidents WHERE state='open'")[0] == 0
+            comparison(now+3)
+            comparison(now+4)
+            assert query(store, "SELECT count(*) FROM incidents WHERE state='open'")[0] == 1
+            report = (await dashboard.get("overview")).json()["restriction"]
+            assert report["signal"] and len(report["checks"]) == 5
+            job = claim(store, config, "qwen3:8b", time.time())
+            context = Dispatcher(store, config, job).context()
+            assert context["kind"] == "restriction" and len(context["evidence"]) == 15
+            assert context["evidence"][0]["kind"] == "router_udp"
+            if day == 2:
+                assert context["evidence"][-5]["recurring_days"] == 3
+            assert all(secret not in json.dumps(context) for secret in
+                       ["one.example", "192.168.1.1", "9.9.9.9", "1.1.1.1", "eth0"])
+            finish(store, job, time.time(), "invalid_output", None)
+            comparison(now+5, None)
+            assert query(store, "SELECT count(*) FROM incidents WHERE state='open'")[0] == 1
+            comparison(now+6, None)
+            assert query(store, "SELECT count(*) FROM incidents WHERE state='open'")[0] == 0
+        last = (await dashboard.get("incidents/3")).json()
+        assert "3 days" in last["recommended_action"]
+        assert len(last["recovery"]) == 10
+        assert query(store, "SELECT count(*) FROM jobs")[0] == 3

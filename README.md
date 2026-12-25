@@ -52,6 +52,13 @@ Select a monitored device and choose **Investigate device** to
 [compare its replies with network checks and incidents](docs/device-troubleshooting.md).
 The local report works without a model or extra probes.
 
+## Network restriction detection
+
+Open **Settings → Monitoring** in live mode to opt into
+[DNS and direct HTTPS comparisons](docs/incidents.md#network-restriction-detection).
+Guardian highlights possible filtering, protocol differences and recurring
+patterns seen from the Pi. It never changes your DNS settings or router.
+
 ## Incident history
 
 Select a dashboard incident to inspect its opening measurements and recovery
