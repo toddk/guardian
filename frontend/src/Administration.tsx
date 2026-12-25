@@ -9,6 +9,8 @@ type Panel = {
   revision: number;
   values: Values;
   interface: string | null;
+  gateway: string | null;
+  resolver: string | null;
   used_bytes: number;
   free_bytes: number;
   deployment: null | { run: number | null; pending: boolean; failed: boolean;
@@ -199,6 +201,21 @@ function Preferences({ data, refresh, close }: SettingsProps) {
             {field("timeout_seconds", "Timeout (s)", 0.5, 8)}
           </div>
           {panel.interface && field("allowed_hosts", "Two to four approved public DNS/HTTPS hostnames, comma separated")}
+          {panel.interface && <>
+            <h3>Network restriction detection</h3>
+            <label>Direct HTTPS comparison
+              <select name="restriction_control" defaultValue={String(values.restriction_control)}>
+                <option value="">Off</option>
+                <option value="1.1.1.1">Cloudflare · one.one.one.one (1.1.1.1)</option>
+                <option value="8.8.8.8">Google · dns.google (8.8.8.8)</option>
+              </select>
+            </label>
+            <small>When enabled, a separate check sends the first approved hostname to your
+              gateway ({panel.gateway}) and public resolver ({panel.resolver}) over UDP and TCP
+              port 53. It also checks HTTPS at the selected address without a DNS lookup.
+              Checks follow the external interval with a 60-second minimum and independent retry delays.
+              Enable only if your gateway provides DNS.</small>
+          </>}
         </>}
         {tab === "Devices" && (panel.interface ? <>
           {field("discovery", "Allow neighbor discovery")}

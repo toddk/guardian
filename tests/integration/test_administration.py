@@ -233,3 +233,19 @@ async def test_local_investigation_consent_and_persistence(store, scope):
         assert (await api.post(PANEL, json=change)).status_code == 403
     with pytest.raises(ValueError):
         Settings(agent_provider="ollama", ollama_host="192.168.1.50")
+
+
+@pytest.mark.anyio
+async def test_restrictions_authorization_and_scope(store, scope):
+    base = Settings(mode="live", live=scope)
+    async with client(create_app(base, store)) as api:
+        assert (await enroll(api, issue(store))).status_code == 204
+        edit = {"revision": 0, "password": PASSWORD, "changes": {"restriction_control": "127.0.0.1"}}
+        assert (await api.post(PANEL, json=edit)).status_code == 422
+        edit["changes"]["restriction_control"] = "8.8.8.8"
+        assert (await api.post(PANEL, json=edit)).status_code == 403
+        edit["authorize_network"] = True
+        assert (await api.post(PANEL, json=edit)).status_code == 204
+        assert effective(store, base).live.restriction_control == "8.8.8.8"
+        moved = Settings(mode="live", live=scope.model_copy(update={"interface": "eth1"}))
+        assert not effective(store, moved).live.restriction_control

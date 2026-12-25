@@ -187,6 +187,17 @@ image to use the new maintenance commands.
 - [x] Edit devices and services in dialogs and preserve inventory filters.
 - [ ] Verify the updated dashboard on the Pi.
 
+## 4.11. Network restriction detection
+
+- [x] Authorize DNS comparisons and a fixed HTTPS destination in Monitoring.
+- [x] Compare UDP and TCP at the gateway and public resolver with independent HTTPS.
+- [x] Report policy codes, repeated failures, recurrence hints and evidence in the dashboard.
+- [x] Include minimized evidence in investigations and explain the Pi's limited perspective.
+- [x] Exercise consent, bounded probes, independent backoff, restart, recovery and release checks offline.
+- [ ] Validate the comparisons on an authorized Pi and router.
+
+[Configuration and interpretation](incidents.md#network-restriction-detection)
+
 ## 5. Optional integrations
 
 - [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.
