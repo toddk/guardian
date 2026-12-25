@@ -1,11 +1,17 @@
 import asyncio
 import ssl
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from ipaddress import IPv4Address
 from time import perf_counter
 
+import dns.asyncquery
 import dns.asyncresolver
+import dns.edns
 import dns.exception
+import dns.flags
+import dns.message
+import dns.rcode
 import dns.resolver
 import httpx
 
@@ -53,6 +59,29 @@ async def resolve(scope: Live, host: str, source: str, timeout: float) -> list[I
     except dns.resolver.NoNameservers as exc:
         raise Failure("servfail" if "SERVFAIL" in str(exc) else "resolver_error") from None
     return [IPv4Address(record.to_text()) for record in answer]
+
+
+async def compare_dns(host: str, resolver: str, tcp: bool, source: str, timeout: float) -> None:
+    """One A query on exactly one transport. Never follow or store returned addresses."""
+    query = dns.message.make_query(host + ".", "A", use_edns=0, payload=1232)
+    send = dns.asyncquery.tcp if tcp else dns.asyncquery.udp
+    reply = await send(query, resolver, source=source, timeout=timeout)
+    if reply.flags & dns.flags.TC:
+        raise Failure("truncated")
+    for error in reply.extended_errors():
+        if error.code in (dns.edns.EDECode.BLOCKED, dns.edns.EDECode.CENSORED,
+                          dns.edns.EDECode.FILTERED, dns.edns.EDECode.PROHIBITED):
+            raise Failure("ede_" + dns.edns.EDECode(error.code).name.lower())
+    if reply.rcode() != dns.rcode.NOERROR:
+        raise Failure({dns.rcode.REFUSED: "dns_refused", dns.rcode.SERVFAIL: "servfail",
+                       dns.rcode.NXDOMAIN: "nxdomain"}.get(reply.rcode(), "resolver_error"))
+    if not isinstance(reply, dns.message.QueryMessage):
+        raise Failure("resolver_error")
+    addresses = reply.resolve_chaining().answer
+    if not addresses:
+        raise Failure("no_answer")
+    if not all(public(IPv4Address(record.to_text())) for record in addresses):
+        raise Failure("blocked_address")
 
 
 async def https(host: str, address: IPv4Address, source: str, timeout: float) -> None:
@@ -121,6 +150,29 @@ class LiveCollector:
                                     lambda: https(host, addresses[0], source, self.timeout))
         return [dns_result, result]
 
+    async def restrictions(self, source: str) -> list[Probe]:
+        control = self.scope.restriction_control
+        if not control:
+            return []
+        name = self.scope.allowed_hosts[0]
+
+        async def sample(role: str, address: str, transport: str) -> Probe:
+            kind = role + "_" + transport
+            result = await self.measure(kind, name, lambda: compare_dns(
+                name, address, transport == "tcp", source, self.timeout))
+            return replace(result, resolver=address)
+
+        destination = {"1.1.1.1": "one.one.one.one", "8.8.8.8": "dns.google"}[control]
+        servers = (("router", str(self.scope.gateway)), ("public", str(self.scope.resolver)))
+        results = await asyncio.gather(
+            *(sample(role, address, protocol) for role, address in servers
+              for protocol in ("udp", "tcp")),
+            self.measure("direct_https", control, lambda: https(
+                destination, IPv4Address(control), source, self.timeout)),
+        )
+        results[-1] = replace(results[-1], resolver=None)
+        return results
+
     async def device_ping(self, ip: str) -> str:
         try:
             async with asyncio.timeout(1.5):
@@ -132,6 +184,11 @@ class LiveCollector:
             return "timeout"
 
     async def collect(self, job: str) -> list[Neighbor | Probe | Check]:
+        if job == "restriction":
+            if not self.scope.restriction_control:
+                return []
+            source = linux.source_address(self.scope, connected_only=True)
+            return [*await self.restrictions(source)]
         source = linux.source_address(self.scope, inventory=job == "inventory")
         if job == "inventory":
             watches = self.watches() if self.scope.monitoring else []

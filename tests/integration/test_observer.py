@@ -2,6 +2,7 @@ import time
 import tomllib
 import traceback
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -11,8 +12,9 @@ from dashboard import DashboardTransport
 from sqlalchemy import text
 
 from guardian.api import create_app
-from guardian.collectors import Neighbor
+from guardian.collectors import Neighbor, Probe
 from guardian.collectors.fixture import Fixtures
+from guardian.collectors.live import LiveCollector
 from guardian.config import Settings, load
 from guardian.storage import database, persist
 from guardian.worker import run_once
@@ -135,4 +137,43 @@ async def test_backoff_and_reconfigured_targets(tmp_path, scope):
     changed = scope.model_copy(update={"allowed_hosts": ("three.example", "four.example")})
     async with client(Settings(data_dir=tmp_path, mode="live", live=changed), engine) as api:
         assert not (await api.get("/api/v1/overview")).json()["probes"]
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_optional_comparison_backoff_and_release_readiness(tmp_path, scope):
+    base = Settings(mode="live", live=scope, data_dir=tmp_path, external_seconds=10)
+    enabled = base.model_copy(update={"live": scope.model_copy(update={"restriction_control": "8.8.8.8"})})
+    assert enabled.intervals["restriction"] == 60 and "restriction" not in base.intervals
+    engine = database(base.database)
+    migrate(engine)
+    now = time.time()
+    persist(engine, "gateway", now-2, [Probe("gateway", "192.168.1.1", "eth0", None, "ok", 1)],
+            settings=enabled)
+    normal = [Probe(kind, "one.example", "eth0", "9.9.9.9", "ok", 3) for kind in ("dns", "https")]
+    persist(engine, "external", now-1, normal, settings=enabled)
+    async with client(enabled, engine) as api:
+        assert (await api.get("/releasez")).json()["complete"]
+        assert (await api.get("/readyz")).status_code == 200
+        with patch("guardian.collectors.linux.source_address", return_value="192.168.1.73"), \
+                patch("dns.asyncquery.udp", side_effect=TimeoutError), \
+                patch("dns.asyncquery.tcp", side_effect=ConnectionRefusedError), \
+                patch("guardian.collectors.live.https") as direct:
+            for attempt in range(3):
+                assert not await run_once(engine, LiveCollector(enabled.live, 1), "restriction",
+                                          attempt, enabled)
+            assert direct.await_count == 3
+        overview = (await api.get("/api/v1/overview")).json()
+        assert overview["restriction"]["signal"]
+        assert (await api.get("/releasez")).json()["complete"]
+        incident = (await api.get("/api/v1/incidents/1")).json()
+        assert {s["probe_type"] for s in incident["evidence"]} >= {"gateway", "https", "direct_https"}
+        with engine.connect() as db:
+            assert dict(db.execute(text("SELECT job,retry_factor FROM collectors")).all()) == {
+                "restriction": 8, "external": 1, "gateway": 1}
+    persist(engine, "external", time.time(), normal, settings=base)
+    async with client(base, engine) as api:
+        assert (await api.get("/api/v1/overview")).json()["restriction"] is None
+        retired = (await api.get("/api/v1/incidents/1")).json()
+        assert retired["state"] == "observed" and not retired["recovery"]
     engine.dispose()

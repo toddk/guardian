@@ -14,6 +14,8 @@ from guardian.collectors import linux
 from guardian.collectors.live import LiveCollector, resolve
 from guardian.config import Settings
 from guardian.diagnostics import EvidenceUnavailable, diagnose
+from guardian.restrictions import KINDS as COMPARISONS
+from guardian.restrictions import POLICY
 from guardian.services import Reading
 
 Record = dict[str, Any]
@@ -24,10 +26,12 @@ TOOLS = ("get_device_inventory", "get_device_history", "get_recent_events",
 DEVICE_TOOLS = ("get_device_history", "get_device_services")
 SERVICE_TOOLS = ("get_service_status", "get_service_history", "get_service_incidents")
 ACTIVE = ("test_connectivity", "resolve_dns")
-ERRORS = {"timeout", "nxdomain", "servfail", "refused", "tls", "dns_failed", "blocked_address",
+ERRORS = {*POLICY, "dns_refused", "truncated", "no_answer", "timeout", "nxdomain",
+          "servfail", "refused", "tls", "dns_failed", "blocked_address",
           "network_error", "resolver_error", "ping_unavailable", "ping_start_failed",
           "ping_missing", "ping_exec_denied"}
-KINDS = {"gateway", "external", "dns", "https", "new_device", "device_reachability", "service",
+KINDS = {*COMPARISONS, "restriction", "gateway", "external", "dns", "https", "new_device",
+         "device_reachability", "service",
          "latency", "stale_collector", "device_review", "peer", "address_change"}
 
 
@@ -111,7 +115,8 @@ class Dispatcher:
             item["status"] = raw["status"]
         if raw.get("error_code"):
             item["error"] = safe_error(raw["error_code"])
-        for field in ("latency_ms", "median_ms", "p95_ms", "threshold_ms", "sample_count"):
+        for field in ("latency_ms", "median_ms", "p95_ms", "threshold_ms", "sample_count",
+                      "recurring_days"):
             if isinstance(raw.get(field), (float, int)):
                 item[field] = round(raw[field], 2)
         if isinstance(raw.get("device_id"), int):

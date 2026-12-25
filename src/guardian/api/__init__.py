@@ -24,6 +24,7 @@ from guardian.api.services import register_services
 from guardian.config import Settings, load
 from guardian.engine import MIN_SAMPLES
 from guardian.preferences import effective
+from guardian.restrictions import DNS, KINDS, assess
 from guardian.storage import database
 
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -71,7 +72,14 @@ class Freshness(BaseModel):
     stale: bool
 
 
+class Comparison(BaseModel):
+    signal: bool | None
+    summary: str
+    checks: list[Metric]
+
+
 class Overview(BaseModel):
+    restriction: Comparison | None
     enrolled: bool
     signed_in: bool
     appliance: str
@@ -163,7 +171,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                           "service_checks", "service_changes", "administrator", "admin_events",
                           "jobs", "agent_runs", "tool_executions"):
                 db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
-        jobs = freshness(effective(store, config))
+        jobs = [j for j in freshness(effective(store, config)) if j.job != "restriction"]
         if any(job.stale or job.status == "error" for job in jobs):
             response.status_code = 503
             return Health(status="collector_unavailable")
@@ -195,14 +203,31 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             total, active = db.execute(text("""
                 SELECT count(*), count(*) FILTER (WHERE state='open') FROM incidents
             """)).one()
-        scope = active_config.live
+            scope = active_config.live
+            comparison = None
+            if scope and scope.restriction_control:
+                expected = {(kind, scope.allowed_hosts[0], str(scope.gateway if kind.startswith("router")
+                             else scope.resolver)) for kind in DNS}
+                raw = db.execute(text("""
+                    SELECT p.* FROM collectors c JOIN probe_results p ON p.timestamp=c.completed_at
+                    WHERE c.job='restriction' AND c.status!='error' AND p.vantage=:interface
+                    ORDER BY p.id
+                """), {"interface": scope.interface}).mappings()
+                checks = [dict(r) for r in raw if r["probe_type"] in KINDS]
+                if (len(checks) != len(KINDS) or
+                        {(r["probe_type"], r["target"], r["resolver"]) for r in checks}
+                        != expected | {("direct_https", scope.restriction_control, None)}):
+                    checks = []
+                result = assess(checks)
+                comparison = Comparison(signal=result.signal, summary=result.summary,
+                                        checks=[Metric.model_validate(r) for r in checks])
         if scope:
             probes = [
                 p for p in probes if p.vantage == scope.interface and
                 (p.target == str(scope.gateway) if p.probe_type == "gateway" else
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
-        return Overview(version=version, build=build, mode=config.mode,
+        return Overview(restriction=comparison, version=version, build=build, mode=config.mode,
                         appliance=active_config.appliance, timezone=active_config.timezone,
                         clock_24h=active_config.clock_24h, signed_in=authenticated, enrolled=enrolled,
                         device_alerts_enabled=active_config.device_alerts_enabled,
@@ -221,10 +246,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         expected = {"gateway", "external"}
         if info.discovery:
             expected.add("inventory")
+        required = [c for c in info.collectors if c.job != "restriction"]
         complete = ({p.probe_type for p in info.probes} == {"gateway", "dns", "https"}
-                    and {c.job for c in info.collectors} == expected
-                    and all(c.completed_at and not c.stale for c in info.collectors))
-        oldest = min((c.completed_at for c in info.collectors if c.completed_at), default=None)
+                    and {c.job for c in required} == expected
+                    and all(c.completed_at and not c.stale for c in required))
+        oldest = min((c.completed_at for c in required if c.completed_at), default=None)
         return Release(mode=info.mode, build=build, complete=complete, oldest=oldest)
 
     @app.get("/api/v1/metrics")
