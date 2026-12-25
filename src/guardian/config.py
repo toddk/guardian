@@ -82,8 +82,11 @@ class Settings(BaseModel):
 
     @property
     def intervals(self) -> dict[str, int]:
-        return {"gateway": self.gateway_seconds, "external": self.external_seconds,
-                "inventory": self.inventory_seconds}
+        intervals = {"gateway": self.gateway_seconds, "external": self.external_seconds,
+                     "inventory": self.inventory_seconds}
+        if self.live and self.live.restriction_control:
+            intervals["restriction"] = max(60, self.external_seconds)
+        return intervals
 
 
 class Live(BaseModel):
@@ -93,6 +96,7 @@ class Live(BaseModel):
     gateway: IPv4Address
     resolver: IPv4Address
     allowed_hosts: tuple[str, ...] = Field(min_length=2, max_length=4)
+    restriction_control: Literal["", "1.1.1.1", "8.8.8.8"] = ""
     discovery: bool = Field(default=False, strict=True)
 
     arp_targets: tuple[IPv4Address, ...] = Field(default=(), max_length=16)

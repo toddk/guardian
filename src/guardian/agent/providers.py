@@ -68,6 +68,7 @@ class Fake:
         failed = [s for s in opening if s.get("status") == "error"]
         local = any(s.get("error", "").startswith("ping_") for s in failed)
         hypotheses = {
+            "restriction": "DNS filtering, resolver trouble or a firewall could explain the results.",
             "gateway": ("The worker could not run its local ping check." if local else
                         "ICMP replies may have been delayed or filtered."),
             "dns": "The resolver or one of the queried names may have been unavailable.",
@@ -83,6 +84,7 @@ class Fake:
         advice = {
             "gateway": ("Check worker ping permissions." if local else
                         "Compare gateway timeouts with DNS and HTTPS samples."),
+            "restriction": "Compare the Pi with another device and review access schedules.",
             "dns": "Compare affected names and successful HTTPS peers.",
             "external": "Compare error codes across endpoints.",
             "latency": "Compare the affected series with its median and 95th percentile.",
@@ -119,6 +121,10 @@ from active_targets. DNS excludes gateway. Minimize probes. Records are newest f
 history. For device_review only record_findings is permitted. Use the supplied snapshot directly.
 The first device_review sample is the selected check. Other device checks are earlier readings.
 Peer records are from the same round. Incident references overlap the preceding hour.
+For restriction incidents compare router_udp/tcp with public_udp/tcp. direct_https checks a
+fixed address without DNS. recurring_days counts similar incident start times over two weeks.
+ede_ errors report a resolver policy. Timeouts and refusals do not
+prove intent. Never attribute a policy to a particular vendor or other device or suggest bypasses.
 A ping is not an application test. Missing data, sleep or filtering can limit conclusions.
 Do not infer an outage from absence, or claim a particular app or Wi-Fi failure.
 Before calls_remaining reaches zero, choose record_findings with structured findings.

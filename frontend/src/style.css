@@ -561,3 +561,14 @@ dialog.modal::backdrop { background: #08252fcc; }
 @media (max-width: 540px) {
   .inventory .device-edit, .service-filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+.restrictions { margin-bottom: 18px; overflow-wrap: anywhere; }
+.restrictions ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.restrictions li { padding: 12px; background: #f2f6f7; border-radius: 10px; font-size: 14px; }
+.restrictions li small { display: block; margin: 4px 0; }
