@@ -108,3 +108,16 @@ test("comparison distinguishes missing samples, skipped requests and timeouts", 
   assert.equal(evidenceStatus({status: "error", error_code: "timeout"}), "timeout");
   assert.equal(evidenceStatus({status: "ok", latency_ms: 0}), "0 ms");
 });
+
+test("DNS comparisons qualify service advice and separate policy from transport errors", () => {
+  const data = {
+    collectors: ["gateway", "external"].map(job => ({ job, stale: false, status: "ok" })),
+    probes: ["gateway", "dns", "https"].map(probe_type => ({ probe_type, status: "ok" })),
+    restriction: { signal: true, checks: [] },
+  };
+  assert.equal(summary(data), "Review DNS comparison");
+  assert.match(serviceAssessment([{source: "rss", status: "major_outage"}], data), /local issue/);
+  assert.equal(evidenceStatus({status: "error", error_code: "ede_filtered"}), "DNS policy · filtered");
+  assert.equal(evidenceStatus({status: "error", error_code: "refused"}), "Connection refused");
+  assert.equal(evidenceStatus({status: "error", error_code: "dns_refused"}), "DNS request refused");
+});
