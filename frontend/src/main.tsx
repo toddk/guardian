@@ -14,6 +14,7 @@ import { Inventory } from "./Inventory.tsx";
 import { Services } from "./Services.tsx";
 import { Administration, Credentials, type Access } from "./Administration.tsx";
 import { clock, configureDisplay } from "./data.ts";
+import { Restrictions } from "./Restrictions.tsx";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
 
@@ -254,6 +255,7 @@ function Dashboard({ lock }: { lock: () => void }) {
             )}
           </section>
         </div>
+        <Restrictions data={data} />
         <Services data={data} target={serviceTarget} refresh={() => refresh(n => n + 1)} />
         <Incidents data={data} />
         <Inventory data={data} viewService={id => viewService({ id })} refresh={() => refresh(n => n + 1)} />

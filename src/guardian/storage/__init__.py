@@ -9,6 +9,7 @@ from guardian.agent.queue import enqueue
 from guardian.collectors import Check, Neighbor, Probe
 from guardian.config import Settings
 from guardian.engine import check_collectors, check_probes, probe_evidence
+from guardian.restrictions import check_restrictions
 from guardian.storage.devices import availability, observe
 from guardian.storage.retention import aggregate
 
@@ -54,8 +55,13 @@ def persist(engine: Engine, job: str, now: float, records: Iterable[Neighbor | P
                 observe(db, now, item)
             else:
                 raise TypeError("unknown observation")
-        if batch:
+        if job == "restriction":
+            check_restrictions(db, config, now, batch)
+        elif batch:
             check_probes(db, job, now, batch)
+        if (job == "external" and "restriction" not in config.intervals
+                and db.scalar(text("SELECT 1 FROM collectors WHERE job='restriction'"))):
+            check_restrictions(db, config, now, [])
         db.execute(text("""
             INSERT INTO collectors(job, attempted_at, completed_at, status, retry_factor)
             VALUES (:job,:now,:completed,:status,:factor)

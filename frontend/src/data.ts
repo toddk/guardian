@@ -16,6 +16,7 @@ type LatestProbe = Probe & {
   p95_ms: number | null;
 };
 export type Overview = {
+  restriction: { signal: boolean | null; summary: string; checks: Probe[] } | null;
   enrolled: boolean;
   signed_in: boolean;
   appliance: string;
@@ -84,8 +85,10 @@ export function summary(data: Overview) {
     return "Waiting for samples";
   if (data.collectors.some((c) => c.stale)) return "Collection delayed";
   if (!data.probes.length) return "Waiting for probes";
+  if (data.restriction?.signal) return "Review DNS comparison";
   if (data.probes.some((p) => p.status !== "ok")) return "Check probe results";
   if (data.open_incidents > 0) return "Review open incidents";
+  if (data.restriction?.checks.some(c => c.status !== "ok")) return "Review DNS comparison";
   return "All probes responding";
 }
 
@@ -148,7 +151,7 @@ export function investigationPending(status: string) {
 export function serviceAssessment(readings: {source: string; status: string}[], data: Overview) {
   const website = readings.find(r => r.source === "website");
   const report = readings.find(r => r.source !== "website");
-  const healthy = ["gateway", "external"].every(job => data.collectors.some(c =>
+  const healthy = !data.restriction?.signal && ["gateway", "external"].every(job => data.collectors.some(c =>
     c.job === job && !c.stale && c.status === "ok")) &&
     ["gateway", "dns", "https"].every(kind => data.probes.some(p => p.probe_type === kind)) &&
     data.probes.every(p => p.status === "ok");
@@ -191,5 +194,8 @@ export function evidenceStatus(s: { status: string; latency_ms?: number; error_c
   if (s.status === "skipped" && s.error_code === "dns_failed") return "Skipped · DNS failed";
   if (s.status === "unknown") return "Inconclusive" + (s.error_code ? " · " + s.error_code.replaceAll("_", " ") : "");
   if (s.status === "ok" && s.latency_ms != null) return s.latency_ms + " ms";
+  if (s.error_code?.startsWith("ede_")) return "DNS policy · " + s.error_code.slice(4);
+  if (s.error_code === "dns_refused") return "DNS request refused";
+  if (s.error_code === "refused") return "Connection refused";
   return s.error_code ?? s.status;
 }

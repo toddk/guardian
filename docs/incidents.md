@@ -13,6 +13,7 @@ no router changes. Only [opt-in investigations](investigations.md) can contact a
 | --- | --- | --- |
 | Gateway | Three consecutive gateway probe errors | A local ping launch error points to the worker. A timeout alone cannot show that the router is offline. |
 | External | At least one HTTPS error in each of three consecutive rounds | Compare targets and error codes. A single site can fail while other services work. |
+| [Network restriction](#network-restriction-detection) | Three matching comparison rounds | Review access schedules, resolver health and filtering rules. |
 | DNS | At least one DNS error other than NXDOMAIN in each of three consecutive rounds | A successful HTTPS check in the triggering round supports a narrower diagnosis. Without it, the cause is uncertain. |
 | Latency | Three successive successful checks above the threshold for that series | Compare the measured times, median and 95th percentile with other series. |
 | Collector | A previously completed job missed its deadline, or three attempts failed before its first completion | Inspect the worker logs and check whether Guardian was stopped for maintenance. |
@@ -107,3 +108,64 @@ keep their evidence and any required latency reference. Evidence snapshots
 include original record identifiers and timestamps, so details remain
 readable after raw data expires. Store backups securely. Deleting old rows
 allows SQLite to reuse space and may leave the file size unchanged.
+
+## Network restriction detection
+
+This optional check runs only in live mode. It describes what Guardian
+can reach from its configured interface. Other devices may have different
+access rules, even if they share the same Wi-Fi.
+
+1. Open **Settings → Monitoring**. Confirm that the gateway provides DNS
+   and review the public resolver and approved hostnames. Put the public
+   hostname you want to compare first.
+2. Under **Network restriction detection**, choose a direct HTTPS check.
+   Cloudflare uses `one.one.one.one` at `1.1.1.1`. Google uses `dns.google`
+   at `8.8.8.8`. Only choose destinations you are authorized to test.
+3. Confirm network authorization, enter the administrator password and
+   save. Select **Off** and save again to stop future checks. A check
+   already underway may finish.
+
+Each round sends four A queries for the first name, using UDP and TCP
+port 53 at both the configured gateway and Guardian's public resolver.
+The worker also sends an HTTPS HEAD request to the chosen fixed address
+with certificate verification for its hostname and redirects disabled.
+This checks one external path even when DNS fails. Guardian never uses
+that address to resolve names or route application traffic. The checks
+run on the existing scheduler at the external interval with a 60-second
+minimum, jitter and independent exponential backoff up to eight times
+the interval. They do not gate release readiness.
+
+### Reading the comparison
+
+The dashboard shows the latest round. Three consecutive rounds with
+the same pattern open a restriction incident. Two consecutive rounds
+with public A answers on all four DNS checks confirm DNS recovery.
+A different or inconclusive pattern interrupts the streak. Changing
+the comparison or switching it off retires an open incident as an
+observation when the worker processes the change.
+
+| Result | Interpretation |
+| --- | --- |
+| DNS extended error 15, 16, 17 or 18 | A resolver reports a policy decision. Guardian discards the free text. |
+| UDP or TCP fails on both resolvers while the other protocol succeeds | A transport-specific restriction is possible. |
+| Both public resolver checks fail while both gateway checks work | The public resolver or path to it may be unavailable or restricted. |
+| All four DNS checks time out or are refused while direct HTTPS works | DNS disruption is more likely than a total loss of connectivity. |
+| Only gateway DNS fails | Confirm the gateway offers DNS before suspecting a policy. |
+| DNS and direct HTTPS fail together | Insufficient evidence to attribute this to filtering. |
+
+Here, transport failures mean timeouts, connection refusals or DNS
+REFUSED responses. A missing name, private answer or server error alone
+does not trigger a restriction incident. A failed direct HTTPS check
+can reflect trouble at the comparison endpoint itself.
+
+If the same pattern opens on at least three distinct dates within
+30 minutes of the current opening time, Guardian suggests checking for
+a schedule. It considers up to 256 matching openings over 14 days in
+the configured time zone, falling back to UTC. The hint cannot establish
+intent or identify a specific product. Review the original timestamps,
+gateway and website samples, then compare another device.
+
+The same incident can be investigated with Ollama. The model receives
+aliases, check types, numeric timings, safe error codes and a recurrence
+count when available. Normal provider permissions apply. The model
+cannot initiate these comparison checks.
