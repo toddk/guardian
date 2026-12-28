@@ -5,6 +5,12 @@ import { buildLabel, managementHeaders, read, stamp, type Overview } from "./dat
 export type Access = Pick<Overview, "enrolled" | "signed_in">;
 
 type Values = Record<string, string | number | boolean | string[]>;
+type UpdateCheck = {
+  started: string; finished: string; available: number | null;
+  outcome: "installed" | "unchanged" | "failed" | "quarantined" | "recovered";
+  stage: string; reason: string | null;
+};
+
 type Panel = {
   revision: number;
   values: Values;
@@ -14,9 +20,52 @@ type Panel = {
   used_bytes: number;
   free_bytes: number;
   deployment: null | { run: number | null; pending: boolean; failed: boolean;
-    last_backup: string | null; recorded: string };
+    checks?: UpdateCheck[]; last_backup: string | null; recorded: string };
   events: { action: string; occurred: string; fields: string[] }[];
 };
+
+function updateResult(check: UpdateCheck) {
+  if (check.outcome !== "failed") return ({
+    installed: "Installed", unchanged: "Already current", quarantined: "Release quarantined",
+    recovered: "Recovery completed",
+  })[check.outcome];
+  const reason = check.reason === "dns" ? "DNS lookup failed" :
+    check.reason === "missing_signature" ? "Signature unavailable" :
+    check.reason === "timeout" ? "Timed out" : "Failed";
+  return reason + " during " + check.stage;
+}
+
+function Updates({ data, deployment, reload }: {
+  data: Overview; deployment: Panel["deployment"]; reload: () => void;
+}) {
+  const checks = deployment?.checks ?? [];
+  const latest = checks[0];
+  const known = checks.find(c => c.available != null);
+  return <>
+    <div className="row"><h3>Software updates</h3><button onClick={reload}>Refresh status</button></div>
+    <p>{buildLabel(data)} · {data.mode}</p>
+    {!deployment ? <p>Host status unavailable. Managed installations need the updater status mount.</p> : <>
+      <p>Accepted build {deployment.run ?? "pending"} · {deployment.pending ? "Update pending" :
+        deployment.failed ? "Release quarantined" : "No pending update"}</p>
+      {latest ? <>
+        <p>Last known stable build {known?.available ?? "unknown"}
+          {known && <small>Verified {stamp(known.finished)}</small>}</p>
+        <strong>{updateResult(latest)}</strong>
+        <small>Last check {stamp(latest.finished)}</small>
+        {Date.now() - Date.parse(latest.finished) > 3600000 &&
+          <p>Last check over an hour ago. Check guardian-update.timer on the host.</p>}
+        {latest.outcome === "failed" && <p>{latest.reason === "dns"
+          ? "Review DNS results and access restrictions on the Pi."
+          : "Review the guardian-update.service journal on the host."}</p>}
+        <details><summary>Update history ({checks.length})</summary>
+          {checks.map(c => <p key={c.started}>{updateResult(c)}{c.available && " · Build " + c.available}
+            <small>{stamp(c.started)} · {Math.max(0, Math.round((Date.parse(c.finished)-Date.parse(c.started))/1000))} s</small>
+          </p>)}
+        </details>
+      </> : <small>Status recorded {stamp(deployment.recorded)}. History requires the updated host updater and a completed check.</small>}
+    </>}
+  </>;
+}
 
 const errors: Record<string, string> = {
   invalid_credentials: "Check your password or one-time code. Codes expire after ten minutes.",
@@ -177,12 +226,10 @@ function Preferences({ data, refresh, close }: SettingsProps) {
     <div>
       {tab === "Security" ? <Credentials data={data} refresh={refresh} /> :
       tab === "System" ? <>
+        <Updates data={data} deployment={deployment} reload={() => reload(n => n+1)} />
         <h3>System health</h3>
-        <p>{buildLabel(data)} · {data.mode} · Settings revision {panel.revision}</p>
+        <p>Settings revision {panel.revision}</p>
         {data.collectors.map(c => <small key={c.job}>{c.job} · {c.stale ? "stale" : c.status} · {c.completed_at ? stamp(c.completed_at) : "waiting"}</small>)}
-        {deployment ? <p>Accepted build {deployment.run ?? "pending"} · {deployment.pending ? "Update pending" :
-          deployment.failed ? "Release quarantined" : "No pending update"} · recorded {stamp(deployment.recorded)}</p>
-          : <p>Host update information unavailable.</p>}
         <h3>Recent administrator activity</h3>
         {panel.events.map((entry, i) => <small key={i}>{stamp(entry.occurred)} · {entry.action.replaceAll("_", " ")} {entry.fields.join(", ")}</small>)}
       </> :

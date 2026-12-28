@@ -175,6 +175,9 @@ class Deployment:
         self.repo = repo
         self.registry = "ghcr.io/" + repo.lower()
         self.mode = mode
+        self.stage = "setup"
+        self.available: int | None = None
+        self.outcome = "unchanged"
         self.data = root / "data"
         self.file = root / "state.json"
         self.state = json.loads(self.file.read_text()) if self.file.exists() else {
@@ -182,6 +185,15 @@ class Deployment:
         }
         if (mode, repo) != (self.state["mode"], self.state["repo"]):
             raise DeploymentError("deployment mode or repository changed")
+
+        # Status is advisory. Never use the check history for deployment decisions.
+        self.checks: list[dict] = []
+        try:
+            previous = json.loads((root / "status" / "status.json").read_text())
+            if isinstance(previous, dict) and isinstance(previous.get("checks"), list):
+                self.checks = previous["checks"][:20]
+        except (OSError, ValueError):
+            pass
 
     def save(self) -> None:
         temp = self.file.with_suffix(".tmp")
@@ -206,6 +218,7 @@ class Deployment:
             status = {"run": (self.state["current"] or {}).get("run"),
                       "pending": bool(self.state.get("pending")), "failed": bool(self.state.get("failed")),
                       "last_backup": max(backups, default=None), "recorded": time.time()}
+            status["checks"] = self.checks
             temp = directory / "status.tmp"
             temp.write_text(json.dumps(status))
             temp.chmod(0o644)
@@ -222,17 +235,25 @@ class Deployment:
         return command("docker", "compose", *files, *args, image=release["image"], timeout=timeout)
 
     def candidate(self) -> dict | None:
+        self.stage = "registry"
         digest = command("skopeo", "inspect", "--no-tags", "--format", "{{.Digest}}",
                          f"docker://{self.registry}:stable")
         if not DIGEST.fullmatch(digest):
             raise ValueError("invalid registry digest")
         image = self.registry + "@" + digest
-        if image == (self.state["current"] or {}).get("image") or image == self.state.get("failed"):
+        if image == (self.state["current"] or {}).get("image"):
+            self.available = self.state["current"]["run"]
+            return None
+        if image == self.state.get("failed"):
+            self.outcome = "quarantined"
             return None
         identity = f"https://github.com/{self.repo}/.github/workflows/ci.yml@refs/heads/main"
+        self.stage = "signature"
         command("cosign", "verify", "--certificate-identity", identity,
                 "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", image)
+        self.stage = "download"
         command("docker", "pull", "--platform", "linux/arm64", image, timeout=480)
+        self.stage = "metadata"
         info = json.loads(command("docker", "image", "inspect", image))[0]
         labels = info["Config"]["Labels"]
         revision = labels["org.opencontainers.image.revision"]
@@ -455,8 +476,37 @@ class Deployment:
         notify(f"Guardian moved to signed release {release['revision'][:12]} (run {release['run']})")
 
     def update(self) -> None:
+        self.stage, self.available, self.outcome = "setup", None, "unchanged"
+        started = time.time()
+        reason = None
+        try:
+            self.install_update()
+        except Exception as exc:
+            self.outcome = "failed"
+            reason = "error"
+            if isinstance(exc, subprocess.TimeoutExpired):
+                reason = "timeout"
+            elif isinstance(exc, subprocess.CalledProcessError):
+                diagnostic = str(exc.stderr or "").lower()
+                if "lookup " in diagnostic or "no such host" in diagnostic:
+                    reason = "dns"
+                elif "no signatures found" in diagnostic:
+                    reason = "missing_signature"
+                elif "timed out" in diagnostic or "timeout" in diagnostic:
+                    reason = "timeout"
+            raise
+        finally:
+            self.checks.insert(0, {"started": started, "finished": time.time(),
+                                   "stage": self.stage, "outcome": self.outcome,
+                                   "available": self.available, "reason": reason})
+            del self.checks[20:]
+            self.publish_status()
+
+    def install_update(self) -> None:
         if "pending" in self.state:
+            self.stage = "recovery"
             self.recover()
+            self.outcome = "recovered"
             return
         if self.state.get("needs_adoption"):
             raise DeploymentError("retry the clone migration before enabling updates")
@@ -465,12 +515,15 @@ class Deployment:
         release = self.candidate()
         if not release:
             return
+        self.available = release["run"]
+        self.stage = "preflight"
         self.preflight(release)
         previous = self.state["current"]
         if previous:
             if not (self.data / f"{self.mode}.sqlite3").is_file():
                 raise DeploymentError("active database missing")
             command("docker", "image", "inspect", previous["image"])
+        self.stage = "backup"
         self.state["pending"] = {"release": release, "snapshot": None}
         self.state["highest"] = release["run"]
         self.save()
@@ -483,15 +536,22 @@ class Deployment:
             self.state["pending"]["sha256"] = digest
             self.state["pending"]["snapshot"] = target.name
             self.save()
+            self.stage = "startup"
             self.start(release)
         except Exception:
+            original = self.stage
+            self.stage = "recovery"
             self.recover()
+            self.stage = original
             raise
+        self.stage = "commit"
         del self.state["pending"]
         retired = self.state.get("previous")
         self.state.update(current=release, previous=previous, backup=target.name,
                           backup_sha256=digest, failed=None)
         self.save()
+        self.outcome = "installed"
+        self.stage = "cleanup"
         notify(f"Guardian deployed {self.repo} {release['revision'][:12]} (run {release['run']})")
         if retired:
             try:

@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardian.api.admin import register_admin
+from guardian.api.assistant import register_assistant
 from guardian.api.auth import admin_token, require_read, signed_in
 from guardian.api.devices import register_devices
 from guardian.api.incidents import register_history
@@ -119,6 +120,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                   responses={code: {"model": Error} for code in (404, 422, 503)})
     token = admin_token()
     register_admin(app, store, config, token)
+    register_assistant(app, store, config)
     register_devices(app, store, config, token)
     register_services(app, store, config, token)
     register_history(app, store)
@@ -202,6 +204,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             probes = [LatestMetric.model_validate(row) for row in rows]
             total, active = db.execute(text("""
                 SELECT count(*), count(*) FILTER (WHERE state='open') FROM incidents
+                WHERE dedupe_key NOT LIKE 'history_review:%'
             """)).one()
             scope = active_config.live
             comparison = None

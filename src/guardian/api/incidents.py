@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, text
 
 from guardian.diagnostics import Evidence
+from guardian.health import History, history
 
 State = Literal["open", "recovered", "observed"]
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -52,12 +53,18 @@ FIELDS = """
 
 
 def register_history(app: FastAPI, store: Engine) -> None:
+    @app.get("/api/v1/health-history")
+    def health_history(days: Literal["1", "7", "30"] = "7") -> History:
+        with store.connect() as db:
+            db.exec_driver_sql("BEGIN")
+            return history(db, int(days), time.time())
+
     @app.get("/api/v1/incidents")
     def incidents(state: State | None = None, limit: Limit = 50, offset: Offset = 0) -> list[Incident]:
         with store.connect() as db:
             rows = db.execute(text(f"""
                 SELECT {FIELDS} FROM incidents i JOIN network_events e ON e.id=i.event_id
-                WHERE (:state IS NULL OR i.state=:state)
+                WHERE e.type!='history_review' AND (:state IS NULL OR i.state=:state)
                 ORDER BY (i.state='open') DESC, i.updated_at DESC, i.id DESC
                 LIMIT :limit OFFSET :offset
             """), {"state": state, "limit": limit, "offset": offset}).mappings()
@@ -70,7 +77,7 @@ def register_history(app: FastAPI, store: Engine) -> None:
         with store.connect() as db:
             row = db.execute(text(f"""
                 SELECT {FIELDS}, e.evidence_refs AS opening, i.evidence_refs AS closing
-                FROM incidents i JOIN network_events e ON e.id=i.event_id WHERE i.id=:id
+                FROM incidents i JOIN network_events e ON e.id=i.event_id WHERE i.id=:id AND e.type!='history_review'
             """), {"id": incident_id}).mappings().first()
             if row is None:
                 raise HTTPException(404, "incident_not_found")

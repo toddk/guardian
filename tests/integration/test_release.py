@@ -1,4 +1,5 @@
 import sqlite3
+import subprocess
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
@@ -8,6 +9,7 @@ from alembic import command
 from alembic.config import Config
 
 from deploy import update
+from guardian.api.admin import deployment
 from guardian.smoke import offline
 from guardian.storage import database
 
@@ -250,3 +252,25 @@ def test_readiness_timeout_restores_previous_version(host, monkeypatch):
         host.update()
     assert host.compose.call_args.args[:2] == (OLD, "exec")
     assert_original(host)
+
+
+def test_host_reports_checks_across_restarts_without_command_output(host):
+    directory = host.root / "status"
+    directory.mkdir()
+    host.update()
+    host = update.Deployment(host.root, host.repo, host.mode)
+    host.candidate.side_effect = subprocess.CalledProcessError(
+        1, "secret", stderr="private signed URL lookup ghcr.io: timeout")
+    with pytest.raises(subprocess.CalledProcessError):
+        host.update()
+    path = directory / "status.json"
+    checks = deployment(path).checks
+    assert [check.outcome for check in checks] == ["failed", "installed"]
+    assert checks[0].reason == "dns" and checks[0].available is None
+    assert checks[1].available == NEW["run"]
+    assert "private" not in path.read_text() and "secret" not in path.read_text()
+    host.candidate.side_effect = None
+    host.candidate.return_value = None
+    for _ in range(22):
+        host.update()
+    assert len(deployment(path).checks) == 20

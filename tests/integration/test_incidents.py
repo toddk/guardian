@@ -287,3 +287,32 @@ async def test_scheduled_outage_demo(store):
     with store.connect() as db:
         assert db.scalar(text("PRAGMA integrity_check")) == "ok"
         assert db.execute(text("PRAGMA foreign_key_check")).all() == []
+
+
+@pytest.mark.anyio
+async def test_health_history_weighted_and_missing(store):
+    now = int(time.time()//3600)*3600
+    persist(store, "external", now-3600, [external("a.example", "dns", "timeout"),
+                                        external("a.example", "https", "dns_failed")])
+    persist(store, "external", now, [external("a.example", "dns"), external("b.example", "dns")])
+    for i in range(3):
+        persist(store, "gateway", now-7200+i, [gateway("timeout")])
+    persist(store, "gateway", now-3600, [gateway(ms=60)])
+    persist(store, "gateway", now, [gateway(ms=15), gateway(ms=15)])
+    store.dispose()
+    async with httpx.AsyncClient(transport=DashboardTransport(app=create_app(Settings(), store)),
+                                 base_url="http://localhost") as api:
+        path = "/api/v1/health-history?days="
+        assert (await api.get(path+"365")).status_code == 422
+        for days, count in [(1, 24), (7, 7), (30, 30)]:
+            data = (await api.get(path+str(days))).json()
+            assert len(data["buckets"]) == count
+            assert data["buckets"][0]["checks"]["gateway"]["attempts"] == 0
+            total = data["total"]
+            assert total["incidents"] == {"gateway": 1, "stale_collector": 2}
+            assert total["checks"]["gateway"] == {
+                "attempts": 6, "errors": 3, "skipped": 0, "mean_ms": 30, "max_ms": 60, "hours": 3}
+            assert total["checks"]["dns"]["errors"] == 1
+            assert total["checks"]["https"]["attempts"] == 0
+            assert total["checks"]["https"]["mean_ms"] is None
+            assert total["checks"]["https"]["skipped"] == 1

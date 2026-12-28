@@ -450,3 +450,25 @@ exit status means the server accepted the request. Confirm receipt
 separately. The test leaves the stack and journal untouched. Redirects
 and non-2xx responses fail the test. Delivery failures during ordinary
 updates do not change the deployment outcome.
+
+## Dashboard update history
+
+Open **Settings → System → Software updates**. Refresh status reads the
+latest host report. It does not trigger deployment. The running build
+comes from the API. The accepted build comes from host state. The last
+known stable build is the most recent verified build seen in the last
+20 completed updater checks. Its timestamp matters when registry access
+or signature checks fail. A failure before verification cannot establish
+the current stable build number.
+
+The host exports only timestamps, build numbers, outcome, stage and
+fixed error categories to the existing read-only status mount. An
+interrupted process may leave the previous check visible. Check the
+timer and journal if the report stops updating. Manual maintenance
+and adoption are separate from the scheduled update history.
+
+Existing managed installations need a one-time refresh of the host
+files from a reviewed checkout containing this change. Follow the
+[managed backup instructions](#managed-backups) for the host installer.
+The next completed updater check starts the history. Earlier checks
+cannot be reconstructed from the old status file.

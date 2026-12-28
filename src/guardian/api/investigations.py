@@ -175,7 +175,7 @@ def register_investigations(app: FastAPI, store: Engine, base: Settings) -> None
             db.exec_driver_sql("BEGIN IMMEDIATE")
             params = {"id": incident_id, "key": f"{incident_id}:{idempotency_key}", "now": now}
             key = db.scalar(text("SELECT dedupe_key FROM incidents WHERE id=:id"), params)
-            if key is None:
+            if key is None or key.startswith("history_review:"):
                 raise HTTPException(404, "incident_not_found")
             if key.startswith("device_review:"):
                 raise HTTPException(409, "request_review_from_device")
@@ -203,7 +203,7 @@ def register_investigations(app: FastAPI, store: Engine, base: Settings) -> None
                 raise HTTPException(404, "incident_not_found")
             key = db.scalar(text("SELECT dedupe_key FROM incidents WHERE id=:id"),
                             {"id": incident_id})
-            if key is None:
+            if key is None or key.startswith("history_review:"):
                 raise HTTPException(404, "incident_not_found")
             return Investigations(provider=config.agent_provider,
                                   manual_enabled=enabled and not key.startswith("device_review:"),
