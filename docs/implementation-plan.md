@@ -2,6 +2,10 @@
 
 ## Where to resume
 
+Milestones 4.12 through 4.14 are implemented locally. Verify the
+[host updater](updates.md#dashboard-update-history), health history
+and [assistant proxy](ask-guardian.md#upgrade-an-existing-pi) on the Pi.
+
 **Milestone 4 has passed the local fixture rehearsal.** The clean ARM64
 installation and signed rollback still need owner verification.
 
@@ -197,6 +201,31 @@ image to use the new maintenance commands.
 - [ ] Validate the comparisons on an authorized Pi and router.
 
 [Configuration and interpretation](incidents.md#network-restriction-detection)
+
+## 4.12. Update management dashboard
+
+- [x] Show running, accepted and last verified stable builds, check history and safe failure details.
+- [x] Exercise offline installation, failure, restart and redaction with synthetic host data.
+- [ ] Refresh the Pi host updater and verify a real timer check.
+
+[Dashboard update history](updates.md#dashboard-update-history)
+
+## 4.13. Historical network health
+
+- [x] Compare 24 hours, 7 days and 30 days of retained checks and warning incidents.
+- [x] Inspect hourly or daily success rates, latency, gaps, skips and incident frequency.
+- [x] Validate weighted totals and periods with missing measurements on temporary databases.
+- [ ] Check coverage on the owner’s Pi.
+
+## 4.14. Ask Guardian
+
+- [x] Queue owner questions and follow-ups using bounded network health snapshots.
+- [x] Require Ollama or local simulation, validate citations and prohibit active probes.
+- [x] Show evidence, support clearing a conversation and allow the two protected proxy actions.
+- [x] Exercise restart, provider isolation, authentication, mobile layout and conversation deletion offline.
+- [ ] Refresh the Pi proxy and confirm answer quality with the owner's laptop.
+
+[Ask Guardian](ask-guardian.md)
 
 ## 5. Optional integrations
 

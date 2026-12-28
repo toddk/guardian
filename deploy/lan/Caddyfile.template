@@ -24,7 +24,7 @@
 	}
 	@invalidAction {
 		method POST
-		not path_regexp ^/api/v1/((incidents|devices)/[0-9]+/investigate|services(/[0-9]+/remove)?|admin/(enroll|login|logout|password|settings))$
+		not path_regexp ^/api/v1/((incidents|devices)/[0-9]+/investigate|assistant(/clear)?|services(/[0-9]+/remove)?|admin/(enroll|login|logout|password|settings))$
 	}
 	@invalidEdit {
 		method PATCH

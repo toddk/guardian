@@ -24,6 +24,7 @@ def test_bound_to_one_private_subnet():
     config = setup.render(address)
     assert "basic_auth" not in config and "@HASH@" not in config
     assert "uri /api/v1/admin/verify" in config
+    assert "|assistant(/clear)?|" in config
     assert "request_header -Authorization" in config
     assert "bind 192.168.1.73\n" in config
     assert "not remote_ip 192.168.1.64/26\n" in config

@@ -56,6 +56,20 @@ class Fake:
     output_tokens = 0
 
     async def next(self, context: Record, remaining: int) -> Decision:
+        if context["kind"] == "history_review":
+            facts = context["evidence"]
+            focus = next((key for key in ("dns", "gateway", "https", "incidents")
+                          if key in context["question"].lower()), "incidents")
+            fact = next(item for item in facts if item["kind"] == focus)
+            findings = Findings(
+                incident_id=context["incident_id"], summary=f"Simulation · {focus}. {fact['detail']}",
+                hypotheses=[Hypothesis(description="Recorded results cover only the sampled periods.",
+                                       supporting=[fact["id"]], contradicting=[])],
+                confidence="low", limitations=["Offline simulation. No model was contacted."],
+                recommended_next_steps=["Inspect the corresponding period in Health history."],
+                status="inconclusive",
+            )
+            return Decision(tool="record_findings", target=None, device_id=None, findings=findings)
         if context["kind"] == "device_review":
             return simulated_review(context)
         if not context["results"]:

@@ -197,3 +197,20 @@ def test_trusted_workflow_merge(monkeypatch, tmp_path, case):
         assert github.call_args.args == ("workflow", "run", "ci.yml", "--ref", "main")
     else:
         assert not writes
+
+
+def test_missing_signature_and_unchanged_status(tmp_path, monkeypatch):
+    (tmp_path / "status").mkdir()
+    host = update.Deployment(tmp_path, "example/guardian", "live")
+    digest = "sha256:" + "5"*64
+    host.state.update(current={"image": host.registry+"@"+digest, "run": 92}, highest=92)
+    runner = Mock(side_effect=[digest, "sha256:"+"6"*64,
+                               subprocess.CalledProcessError(10, "cosign", stderr="no signatures found")])
+    monkeypatch.setattr(update, "command", runner)
+    host.update()
+    with pytest.raises(subprocess.CalledProcessError):
+        host.update()
+    failure, prior = host.checks
+    assert prior["available"] == 92 and prior["outcome"] == "unchanged"
+    assert failure["stage"] == "signature" and failure["reason"] == "missing_signature"
+    assert failure["available"] is None and host.state["highest"] == 92

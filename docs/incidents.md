@@ -169,3 +169,19 @@ The same incident can be investigated with Ollama. The model receives
 aliases, check types, numeric timings, safe error codes and a recurrence
 count when available. Normal provider permissions apply. The model
 cannot initiate these comparison checks.
+
+## Health history
+
+Open **Health history** beside Network overview. Pick 24 hours, 7 days
+or 30 days. Select Gateway, DNS or HTTPS and choose success or mean
+latency. Select a bar or use Earlier and Later to inspect a period.
+Incidents shows new warning incidents across all types, excluding
+informational observations. A zero means no retained warning was found.
+
+Periods include the current partial hour. Longer views group hourly
+rows into consecutive 24-hour spans. Times use the dashboard time zone.
+Success counts successful attempts across all retained targets and
+interfaces. More frequently checked targets carry more weight. Latency
+averages are weighted by the number of timed samples. Skipped probes
+are listed separately. Missing measurements, including expired history,
+leave gaps. These percentages measure probe results, not uptime.

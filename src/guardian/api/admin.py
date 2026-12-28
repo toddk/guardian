@@ -6,7 +6,7 @@ import shutil
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -54,7 +54,18 @@ class Event(BaseModel):
     fields: list[str]
 
 
+class UpdateCheck(BaseModel):
+    started: datetime
+    finished: datetime
+    available: int | None
+    outcome: Literal["installed", "unchanged", "failed", "quarantined", "recovered"]
+    stage: Literal["setup", "registry", "signature", "download", "metadata", "preflight",
+                   "backup", "startup", "recovery", "commit", "cleanup"]
+    reason: Literal["error", "dns", "timeout", "missing_signature"] | None
+
+
 class Deployment(BaseModel):
+    checks: list[UpdateCheck] = Field(default_factory=list, max_length=20)
     run: int | None
     pending: bool
     failed: bool

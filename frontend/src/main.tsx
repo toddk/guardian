@@ -14,6 +14,8 @@ import { Inventory } from "./Inventory.tsx";
 import { Services } from "./Services.tsx";
 import { Administration, Credentials, type Access } from "./Administration.tsx";
 import { clock, configureDisplay } from "./data.ts";
+import { Assistant } from "./Assistant.tsx";
+import { HealthHistory } from "./HealthHistory.tsx";
 import { Restrictions } from "./Restrictions.tsx";
 import { Incidents } from "./Incidents.tsx";
 import "./style.css";
@@ -130,6 +132,21 @@ function App() {
 }
 
 function Dashboard({ lock }: { lock: () => void }) {
+  const [assistant, ask] = useState(false);
+  const [thread, newThread] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("guardian.thread");
+      if (saved) return saved;
+    } catch { /* Session storage may be disabled. */ }
+    return crypto.randomUUID?.() ?? "";
+  });
+  useEffect(() => {
+    if (thread) {
+      try { sessionStorage.setItem("guardian.thread", thread); }
+      catch { /* The conversation remains available until reload. */ }
+    }
+  }, [thread]);
+  const [health, showHealth] = useState(false);
   const [serviceTarget, viewService] = useState<{ id: number }>();
   const [settings, open] = useState(false);
   const [revision, refresh] = useState(0);
@@ -213,11 +230,18 @@ function Dashboard({ lock }: { lock: () => void }) {
         {settings && <Administration data={data} refresh={() => refresh(n => n+1)}
           close={() => open(false)} signOut={lock} />}
         <div className="row">
-          <h1>Network overview</h1>
+          <div className="row">
+            <h1>Network overview</h1>
+            <button aria-haspopup="dialog" onClick={() => showHealth(true)}>Health history</button>
+            <button className="ask" aria-haspopup="dialog" disabled={!thread} onClick={() => ask(true)}>Ask Guardian</button>
+          </div>
           <span className="state" role="status">
             {failed ? "API unavailable · showing saved data" : summary(data)}
           </span>
         </div>
+        {assistant && <Assistant thread={thread} reset={() => newThread(crypto.randomUUID())}
+          close={() => ask(false)} settings={() => { ask(false); open(true); }} />}
+        {health && <HealthHistory close={() => showHealth(false)} />}
         <div className="grid">
           <section>
             <h2>Latest probes</h2>

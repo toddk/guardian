@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 
 from guardian.agent.queue import Claim
 from guardian.agent.schema import Decision, Denied, Findings
+from guardian.assistant import Snapshot, destination, prior_turns, thread_key
 from guardian.collectors import linux
 from guardian.collectors.live import LiveCollector, resolve
 from guardian.config import Settings
@@ -51,6 +52,7 @@ class Dispatcher:
         self.devices: set[int] = set()
         self.services: dict[str, int] = {}
         self.results: list[Record] = []
+        self.chat: Record = {}
         scope = config.live
         hosts = scope.allowed_hosts if scope else ("north.example", "south.example")
         self.targets = {f"host-{i}": host for i, host in enumerate(hosts, 1)}
@@ -63,8 +65,20 @@ class Dispatcher:
             """), {"id": claim.incident}).one()
             self.state = row.state
             self.kind = row.type if row.type in KINDS else "other"
-            self.evidence = []
+            self.evidence: list[Record] = []
             opening = json.loads(row.opening)
+            if row.type == "history_review":
+                saved = Snapshot.model_validate(opening[0])
+                if config.agent_provider not in ("ollama", "fake") or saved.destination != destination(config):
+                    raise Denied("settings_changed")
+                self.kind = "history_review"
+                self.targets.clear()
+                self.chat = {"question": saved.request.question, "days": saved.request.days,
+                             "previous_turns": prior_turns(db, thread_key(config, saved.request.thread),
+                                                          claim.incident)}
+                self.evidence = [fact.model_dump() for fact in saved.facts]
+                self.refs.update(fact.id for fact in saved.facts)
+                opening = []
             if self.kind == "device_reachability" and opening:
                 # Correlate the last opening check even when the job runs much later.
                 anchor = opening[-1]
@@ -125,7 +139,7 @@ class Dispatcher:
         return item
 
     def context(self) -> Record:
-        return {"incident_id": self.claim.incident, "kind": self.kind, "state": self.state,
+        return {**self.chat, "incident_id": self.claim.incident, "kind": self.kind, "state": self.state,
                 "evidence": self.evidence, "results": self.results,
                 "active_targets": list(self.targets) if self.config.agent_active_probes else [],
                 "calls_remaining": self.config.agent_max_calls - self.calls}
@@ -134,7 +148,7 @@ class Dispatcher:
         tool = decision.tool
         if tool not in TOOLS:
             raise Denied("unknown_tool")
-        if self.kind == "device_review" and tool != "record_findings":
+        if self.kind in ("device_review", "history_review") and tool != "record_findings":
             raise Denied("snapshot_only")
         if (tool == "record_findings") != (decision.findings is not None):
             raise Denied("invalid_arguments")
@@ -228,7 +242,7 @@ class Dispatcher:
                 return [{"kind": row.type if row.type in KINDS else "other",
                          "minutes_ago": int((now-row.timestamp)/60)}
                         for row in db.execute(text("""
-                            SELECT type,timestamp FROM network_events WHERE timestamp>=:since
+                            SELECT type,timestamp FROM network_events WHERE timestamp>=:since AND type!='history_review'
                             ORDER BY timestamp DESC LIMIT 10
                         """), {"since": now-86400})]
             if decision.tool == "get_network_baseline":

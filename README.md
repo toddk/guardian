@@ -59,6 +59,17 @@ Open **Settings → Monitoring** in live mode to opt into
 Guardian highlights possible filtering, protocol differences and recurring
 patterns seen from the Pi. It never changes your DNS settings or router.
 
+## Dashboard tools
+
+- **Settings → System → Software updates** shows the running build and
+  [host update history](docs/updates.md#dashboard-update-history). Existing
+  installations need a one-time host updater refresh to record checks.
+- **Health history** compares [success rates, latency and incident frequency](docs/incidents.md#health-history)
+  over 24 hours, 7 days or 30 days.
+- **Ask Guardian** answers [network history questions](docs/ask-guardian.md)
+  with Ollama or the offline simulator. Refresh the LAN proxy to enable
+  chat submissions on an existing HTTPS installation.
+
 ## Incident history
 
 Select a dashboard incident to inspect its opening measurements and recovery
@@ -172,6 +183,9 @@ uses Guardian sessions and strips legacy bearer credentials.
 | `POST /api/v1/devices/{id}/investigate?check_id=N` | Review evidence with admin session or token and UUID idempotency key |
 | `PATCH /api/v1/devices/{id}` | Admin session or token required to change name, label, category, trust, monitoring or service links |
 | `GET/POST /api/v1/admin/settings` | Read or update preferences with an administrator session |
+| `GET /api/v1/health-history` | Hourly or daily summaries for `days` set to 1, 7 or 30 |
+| `GET/POST /api/v1/assistant` | Owner conversation by thread UUID or a new local history question |
+| `POST /api/v1/assistant/clear` | Delete completed conversation records by thread UUID |
 | `/api/v1/metrics` | Newest first, optional `probe_type`, `target` and `minutes` (1–20160, default 60) |
 | `/api/v1/metrics/hourly` | Hourly series, optional `probe_type`, `target` and `days` (1–3650, default 7) |
 | `/api/v1/incidents` | Open first, optional `state` of `open`, `recovered` or `observed` |
