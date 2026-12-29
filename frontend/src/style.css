@@ -611,3 +611,16 @@ button.ask { background: #096052; color: white; }
   .assistant form { grid-template-columns: 1fr auto; }
   .assistant label:nth-child(2) { grid-row: 1; grid-column: span 2; }
 }
+
+.integration { border: 1px solid #dce6e8; border-radius: 12px; padding: 16px; margin-top: 14px; }
+.integration .signal { margin: 0; background-color: #edf3f5; }
+.integration .signal.ok { background-color: #dcf6ec; }
+.integration .signal.uncertain { background-color: #fff5df; }
+.integration-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 8px;
+}
+.integration-counters div { background: #f2f6f7; border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
+.integration-counters dt { color: #485e68; font-size: 13px; }
+.integration-counters dd { margin: 4px 0; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }

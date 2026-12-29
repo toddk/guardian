@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Integrations, type Integration } from "./Integrations.tsx";
 import { Modal } from "./Modal.tsx";
 import { buildLabel, managementHeaders, read, stamp, type Overview } from "./data.ts";
 
@@ -12,6 +13,7 @@ type UpdateCheck = {
 };
 
 type Panel = {
+  integrations: Integration[];
   revision: number;
   values: Values;
   interface: string | null;
@@ -71,6 +73,7 @@ const errors: Record<string, string> = {
   invalid_credentials: "Check your password or one-time code. Codes expire after ten minutes.",
   login_required: "Session expired. Sign in again.",
   settings_changed: "Settings changed elsewhere. Reopen Settings before saving.",
+  confirm_integrations: "Confirm authorization before enabling a new integration.",
   confirm_network: "Confirm authorization for network targets and discovery.",
   confirm_ollama: "Confirm permission to send minimized evidence to the local Ollama server.",
   confirm_cloud: "Confirm cloud use and possible charges.",
@@ -146,7 +149,7 @@ export function Credentials({ data, refresh }: { data: Access; refresh: () => vo
   </form>;
 }
 
-const groups = ["General", "Monitoring", "Devices", "Notifications", "Investigations", "Storage", "Security", "System"];
+const groups = ["General", "Monitoring", "Integrations", "Devices", "Notifications", "Investigations", "Storage", "Security", "System"];
 const bytes = (n: number) => n >= 2**30 ? (n/2**30).toFixed(1) + " GiB" : (n/2**20).toFixed(1) + " MiB";
 
 type SettingsProps = { data: Overview; refresh: () => void; close: () => void };
@@ -168,7 +171,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
   if (!panel) return <p role="status">{message || "Loading settings…"}</p>;
   const { values, deployment } = panel;
   const selected = provider ?? values.agent_provider;
-  const sensitive = ["Monitoring", "Devices", "Investigations", "Storage"].includes(tab);
+  const sensitive = ["Monitoring", "Integrations", "Devices", "Investigations", "Storage"].includes(tab);
   function field(key: string, label: string, min?: number, max?: number) {
     const value = values[key];
     if (typeof value === "boolean") return <label>
@@ -185,6 +188,10 @@ function Preferences({ data, refresh, close }: SettingsProps) {
     const changes: Values = {};
     for (const [key, old] of Object.entries(values)) {
       if (!form.elements.namedItem(key)) continue;
+      if (key === "integrations") {
+        changes[key] = fields.getAll(key).map(String);
+        continue;
+      }
       const value = String(fields.get(key) ?? "").trim();
       changes[key] = Array.isArray(old) ? value.split(/[\s,]+/).filter(Boolean) :
         typeof old === "boolean" ? fields.has(key) : typeof old === "number" ? Number(value) : value;
@@ -194,6 +201,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
     saving(true);
     try {
       await send("settings", { revision: panel!.revision, changes, password: fields.get("password") ?? "",
+        authorize_integrations: fields.has("integration_consent"),
         authorize_network: fields.has("network"), authorize_cloud: fields.has("cloud"),
         authorize_ollama: fields.has("ollama"), confirm_expiry: fields.has("expiry") });
       report("Saved. The worker applies changes between checks.");
@@ -264,6 +272,8 @@ function Preferences({ data, refresh, close }: SettingsProps) {
               Enable only if your gateway provides DNS.</small>
           </>}
         </>}
+        {tab === "Integrations" && <Integrations catalog={panel.integrations} data={data}
+          enabled={Array.isArray(values.integrations) ? values.integrations : []} source={panel.interface} />}
         {tab === "Devices" && (panel.interface ? <>
           {field("discovery", "Allow neighbor discovery")}
           {field("monitoring", "Check selected devices")}

@@ -2,9 +2,10 @@
 
 ## Where to resume
 
-Milestones 4.12 through 4.14 are implemented locally. Verify the
-[host updater](updates.md#dashboard-update-history), health history
-and [assistant proxy](ask-guardian.md#upgrade-an-existing-pi) on the Pi.
+On 2026-12-29 the owner confirmed Pi verification of milestones 4.12
+through 4.14. Milestone 5.1 adds the opt-in integration framework.
+Validate its interface readings on the Pi before relying on them.
+The next planned integration is DNS telemetry in 5.2.
 
 **Milestone 4 has passed the local fixture rehearsal.** The clean ARM64
 installation and signed rollback still need owner verification.
@@ -206,7 +207,7 @@ image to use the new maintenance commands.
 
 - [x] Show running, accepted and last verified stable builds, check history and safe failure details.
 - [x] Exercise offline installation, failure, restart and redaction with synthetic host data.
-- [ ] Refresh the Pi host updater and verify a real timer check.
+- [x] Refresh the Pi host updater and verify a real timer check.
 
 [Dashboard update history](updates.md#dashboard-update-history)
 
@@ -215,7 +216,7 @@ image to use the new maintenance commands.
 - [x] Compare 24 hours, 7 days and 30 days of retained checks and warning incidents.
 - [x] Inspect hourly or daily success rates, latency, gaps, skips and incident frequency.
 - [x] Validate weighted totals and periods with missing measurements on temporary databases.
-- [ ] Check coverage on the owner’s Pi.
+- [x] Check coverage on the owner’s Pi.
 
 ## 4.14. Ask Guardian
 
@@ -223,10 +224,28 @@ image to use the new maintenance commands.
 - [x] Require Ollama or local simulation, validate citations and prohibit active probes.
 - [x] Show evidence, support clearing a conversation and allow the two protected proxy actions.
 - [x] Exercise restart, provider isolation, authentication, mobile layout and conversation deletion offline.
-- [ ] Refresh the Pi proxy and confirm answer quality with the owner's laptop.
+- [x] Refresh the Pi proxy and confirm answer quality with the owner's laptop.
 
 [Ask Guardian](ask-guardian.md)
 
 ## 5. Optional integrations
 
-- [ ] Evaluate documented read-only adapters and resolver telemetry with explicit opt-in.
+### 5.1. Integration framework and Settings UI
+
+- [x] Add a typed registry for read-only sources with separate live and synthetic readers.
+- [x] Require explicit owner consent for activation. Clear stored readings on disable.
+- [x] Schedule optional sources independently in the worker and isolate failures.
+- [x] Show local interface counters, changes, freshness and errors in Settings → Integrations.
+- [x] Verify opt-in, restart, counter resets, failures, revocation and mobile layout offline.
+- [ ] Verify access to the configured Linux interface in the live Pi worker.
+
+[Integration setup and validation](integrations.md)
+
+### 5.2. DNS telemetry
+
+- [ ] Evaluate documented read-only Pi-hole and AdGuard Home interfaces.
+- [ ] Define credential handling, user consent and aggregation limits before connecting a resolver.
+- [ ] Explain visibility gaps for clients using other resolvers or encrypted DNS.
+
+Later candidates include documented read-only router and gateway adapters,
+service correlation and security advisories. No undocumented router APIs.

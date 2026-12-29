@@ -7,6 +7,8 @@ import time
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from guardian.adapters import REGISTRY
+from guardian.adapters.runtime import collect as collect_adapter
 from guardian.agent.worker import consume
 from guardian.collectors import Collector, Probe, Watch
 from guardian.collectors.fixture import Fixtures
@@ -36,12 +38,19 @@ async def run_once(engine: Engine, collector: Collector, job: str,
     return not failed
 
 
-async def schedule(settings: Settings, engine: Engine, collector: Collector,
-                   tasks: asyncio.TaskGroup | None = None) -> None:
-    base = settings
+def scheduled_intervals(settings: Settings) -> dict[str, int]:
     intervals = settings.intervals
     if settings.live and not settings.live.discovery:
         del intervals["inventory"]
+    for key in settings.integrations:
+        intervals["adapter:" + key] = REGISTRY[key].descriptor.interval
+    return intervals
+
+
+async def schedule(settings: Settings, engine: Engine, collector: Collector,
+                   tasks: asyncio.TaskGroup | None = None) -> None:
+    base = settings
+    intervals = scheduled_intervals(settings)
     due = dict.fromkeys(intervals, 0.0)
     failures = dict.fromkeys(intervals, 0)
     maintenance_due = 0.0
@@ -56,9 +65,7 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector,
                 if updated.live != settings.live or updated.timeout_seconds != settings.timeout_seconds:
                     collector = build_collector(updated, engine)
                 settings = updated
-                intervals = settings.intervals
-                if settings.live and not settings.live.discovery:
-                    del intervals["inventory"]
+                intervals = scheduled_intervals(settings)
                 now = time.monotonic()
                 due = {k: min(due.get(k, now), now + seconds) for k, seconds in intervals.items()}
                 failures = {k: failures.get(k, 0) for k in intervals}
@@ -71,7 +78,14 @@ async def schedule(settings: Settings, engine: Engine, collector: Collector,
             maintenance_due = time.monotonic() + 3600
         if due[job] > time.monotonic():
             continue
-        success = await run_once(engine, collector, job, failures[job], settings)
+        if job.startswith("adapter:"):
+            try:
+                success = await collect_adapter(engine, base, REGISTRY[job.removeprefix("adapter:")])
+            except SQLAlchemyError:
+                logger.error("Could not save integration status")
+                success = False
+        else:
+            success = await run_once(engine, collector, job, failures[job], settings)
         failures[job] = 0 if success else min(3, failures[job] + 1)
         delay = intervals[job] * 2 ** failures[job]
         due[job] = time.monotonic() + delay * random.uniform(0.95, 1.05)
