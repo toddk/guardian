@@ -59,6 +59,12 @@ Open **Settings → Monitoring** in live mode to opt into
 Guardian highlights possible filtering, protocol differences and recurring
 patterns seen from the Pi. It never changes your DNS settings or router.
 
+## Optional integrations
+
+Open **Settings → Integrations** to enable [network interface counters](docs/integrations.md).
+The Pi worker reads local packet, error and drop totals on the configured
+interface. Fixture mode shows simulated counters.
+
 ## Dashboard tools
 
 - **Settings → System → Software updates** shows the running build and

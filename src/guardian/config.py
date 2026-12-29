@@ -7,6 +7,8 @@ from typing import Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from guardian.adapters import REGISTRY
+
 PRIVATE = tuple(IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -24,6 +26,7 @@ class Settings(BaseModel):
     clock_24h: bool = Field(default=False, strict=True)
     device_alerts_enabled: bool = Field(default=True, strict=True)
     service_alerts_enabled: bool = Field(default=True, strict=True)
+    integrations: tuple[str, ...] = ()
     agent_model: str = Field(default="", pattern=r"^[a-zA-Z0-9._-]{0,80}$")
     gateway_seconds: int = Field(default=30, ge=5, le=3600)
     external_seconds: int = Field(default=60, ge=10, le=3600)
@@ -49,6 +52,8 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def check_mode(self) -> Self:
+        if len(set(self.integrations)) != len(self.integrations) or set(self.integrations) - REGISTRY.keys():
+            raise ValueError("unknown or duplicate integration")
         if (self.mode == "live") != (self.live is not None):
             raise ValueError("live settings required only in live mode")
         if self.agent_provider == "openai" and self.mode != "live":

@@ -242,7 +242,8 @@ class Dispatcher:
                 return [{"kind": row.type if row.type in KINDS else "other",
                          "minutes_ago": int((now-row.timestamp)/60)}
                         for row in db.execute(text("""
-                            SELECT type,timestamp FROM network_events WHERE timestamp>=:since AND type!='history_review'
+                            SELECT type,timestamp FROM network_events WHERE timestamp>=:since
+                              AND type NOT IN ('history_review','adapter_sample')
                             ORDER BY timestamp DESC LIMIT 10
                         """), {"since": now-86400})]
             if decision.tool == "get_network_baseline":

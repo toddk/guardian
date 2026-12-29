@@ -16,6 +16,15 @@ type LatestProbe = Probe & {
   p95_ms: number | null;
 };
 export type Overview = {
+  integrations: {
+    key: string;
+    state: "waiting" | "ready" | "stale" | "unavailable" | "timeout" | "invalid_data";
+    attempted: string | null;
+    completed: string | null;
+    interval: number | null;
+    values: Record<string, number>;
+    changes: Record<string, number>;
+  }[];
   restriction: { signal: boolean | null; summary: string; checks: Probe[] } | null;
   enrolled: boolean;
   signed_in: boolean;

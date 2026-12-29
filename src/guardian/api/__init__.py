@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from guardian.adapters.runtime import Status, statuses
 from guardian.api.admin import register_admin
 from guardian.api.assistant import register_assistant
 from guardian.api.auth import admin_token, require_read, signed_in
@@ -80,6 +81,7 @@ class Comparison(BaseModel):
 
 
 class Overview(BaseModel):
+    integrations: list[Status]
     restriction: Comparison | None
     enrolled: bool
     signed_in: bool
@@ -206,6 +208,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 SELECT count(*), count(*) FILTER (WHERE state='open') FROM incidents
                 WHERE dedupe_key NOT LIKE 'history_review:%'
             """)).one()
+            integrations = statuses(db, active_config, time.time())
             scope = active_config.live
             comparison = None
             if scope and scope.restriction_control:
@@ -230,7 +233,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 (p.target == str(scope.gateway) if p.probe_type == "gateway" else
                  p.target in scope.allowed_hosts and p.resolver == str(scope.resolver))
             ]
-        return Overview(restriction=comparison, version=version, build=build, mode=config.mode,
+        return Overview(integrations=integrations, restriction=comparison, version=version, build=build, mode=config.mode,
                         appliance=active_config.appliance, timezone=active_config.timezone,
                         clock_24h=active_config.clock_24h, signed_in=authenticated, enrolled=enrolled,
                         device_alerts_enabled=active_config.device_alerts_enabled,

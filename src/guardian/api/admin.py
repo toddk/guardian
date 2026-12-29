@@ -12,6 +12,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Engine, text
 
+from guardian.adapters import REGISTRY, Descriptor
+from guardian.adapters.runtime import forget
 from guardian.api.auth import Sessions, cookie, derive, same_origin, signed_in
 from guardian.config import Settings
 from guardian.preferences import GENERAL, LIVE, apply, audit, network, options, stored
@@ -42,6 +44,7 @@ class Update(BaseModel):
     revision: int = Field(ge=0)
     changes: dict[str, str | int | float | bool | list[str]]
     password: str = Field(default="", max_length=128, repr=False)
+    authorize_integrations: bool = False
     authorize_network: bool = False
     authorize_cloud: bool = False
     authorize_ollama: bool = False
@@ -74,6 +77,7 @@ class Deployment(BaseModel):
 
 
 class Panel(BaseModel):
+    integrations: list[Descriptor]
     revision: int
     values: dict[str, Any]
     gateway: str | None
@@ -190,7 +194,8 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
             pages = db.execute(text("PRAGMA page_count")).scalar_one()
             events = [Event(occurred=e.occurred, action=e.action, fields=json.loads(e.fields))
                       for e in db.execute(text("SELECT * FROM admin_events ORDER BY id DESC LIMIT 20"))]
-        return Panel(revision=row.revision, values=options(config), events=events,
+        return Panel(integrations=[adapter.descriptor for adapter in REGISTRY.values()],
+                     revision=row.revision, values=options(config), events=events,
                      gateway=str(config.live.gateway) if config.live else None,
                      resolver=str(config.live.resolver) if config.live else None,
                      interface=config.live.interface if config.live else None,
@@ -220,6 +225,8 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
             if changed - set(GENERAL):
                 sessions.throttle()
                 verify(data.password, row.salt, row.verifier)
+            if set(after["integrations"]) - set(before["integrations"]) and not data.authorize_integrations:
+                raise HTTPException(403, "confirm_integrations")
             if (config.live and changed.intersection((*LIVE, "agent_active_probes"))
                     and not data.authorize_network):
                 raise HTTPException(403, "confirm_network")
@@ -254,4 +261,6 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                         UPDATE jobs SET status='cancelled'
                         WHERE provider='ollama' AND status IN ('queued','deferred')
                     """))
+                for key in set(after["integrations"]) ^ set(before["integrations"]):
+                    forget(db, key)
                 audit(db, "settings_changed", sorted(changed))

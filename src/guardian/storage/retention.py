@@ -30,6 +30,8 @@ def expire(engine: Engine, settings: Settings, now: float) -> None:
         "closed": now - settings.incident_days * 86400,
     }
     with engine.begin() as db:
+        db.execute(text("DELETE FROM network_events WHERE type='adapter_sample' AND timestamp < :raw"),
+                   cutoffs)
         db.execute(text("DELETE FROM probe_results WHERE timestamp < :raw"), cutoffs)
         # Keep the original reference for an ongoing latency incident, so even
         # an unusually long spike must recover against its pre-incident baseline.
