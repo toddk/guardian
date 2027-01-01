@@ -78,7 +78,7 @@ def register_assistant(app: FastAPI, store: Engine, base: Settings) -> None:
         if not signed_in(request):
             raise HTTPException(401, "login_required")
         config = effective(store, base)
-        if config.agent_provider not in ("ollama", "fake"):
+        if config.agent_provider not in ("ollama", "muse", "fake"):
             raise HTTPException(403, "local_provider_required")
         if if_match != destination(config):
             raise HTTPException(409, "settings_changed")

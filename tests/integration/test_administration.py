@@ -236,6 +236,34 @@ async def test_local_investigation_consent_and_persistence(store, scope):
 
 
 @pytest.mark.anyio
+async def test_muse_inference_consent_and_persistence(store, scope):
+    base = Settings(mode="live", live=scope)
+    async with client(create_app(base, store)) as api:
+        assert (await enroll(api, issue(store))).status_code == 204
+        changes = {"agent_provider": "muse", "muse_model": "glimmer_1_5",
+                   "muse_host": "192.168.1.50", "agent_auto": False}
+        edit = {"revision": 0, "changes": changes, "password": PASSWORD}
+        for host in ("", "localhost", "http://192.168.1.50", "192.168.1.1",
+                     "192.168.2.50", "127.0.0.1", "169.254.169.254", "8.8.8.8"):
+            invalid = dict(edit, changes=dict(changes, muse_host=host))
+            assert (await api.post(PANEL, json=invalid)).status_code == 422
+        for model in ("", "../model", "glimmer 1.5", "muse/glimmer"):
+            invalid = dict(edit, changes=dict(changes, muse_model=model))
+            assert (await api.post(PANEL, json=invalid)).status_code == 422
+        denied = await api.post(PANEL, json=dict(edit, authorize_ollama=True))
+        assert denied.status_code == 403 and denied.json()["error"] == "confirm_muse"
+        assert (await api.post(PANEL, json=dict(edit, authorize_muse=True))).status_code == 204
+        config = effective(store, base)
+        assert config.agent_provider == "muse"
+        assert config.muse_host == "192.168.1.50" and config.muse_model == "glimmer_1_5"
+        moved = Settings(mode="live", live=scope.model_copy(update={"interface": "eth1"}))
+        assert effective(store, moved).agent_provider == "disabled"
+        assert not effective(store, moved).muse_host
+    with pytest.raises(ValueError):
+        Settings(agent_provider="muse", muse_host="192.168.1.50")
+
+
+@pytest.mark.anyio
 async def test_restrictions_authorization_and_scope(store, scope):
     base = Settings(mode="live", live=scope)
     async with client(create_app(base, store)) as api:

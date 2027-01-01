@@ -170,10 +170,11 @@ image to use the new maintenance commands.
 - [x] Verify Ollama local-only mode before each prompt, reject redirects and keep jobs bound to one provider.
 - [x] Reuse the evidence limits, decision validation, tool policies, audit history and bounded retries.
 - [x] Exercise a multi-step investigation, provider failures and settings changes with synthetic data.
+- [x] Add a separate local Muse Inference provider for Muse Glimmer with LAN scope and consent checks.
 - [ ] Verify inference time and report quality with the owner's laptop and authorized Pi.
 - Cloud escalation is outside this release.
 
-[Local model setup](ollama.md)
+[Ollama setup](ollama.md) · [Muse Inference setup](muse-inference.md)
 
 ## 4.9. Device inventory and service associations
 

@@ -7,9 +7,11 @@ const localErrors: Record<string, string> = {
   ollama_local_only_required: "Restart Ollama with OLLAMA_NO_CLOUD=1. No evidence was sent on this step.",
   ollama_status_unsupported: "Update Ollama to a version that reports local-only status.",
   ollama_model_missing: "Check the installed model name with ollama list on the laptop.",
-  provider_unavailable: "Check that the laptop is awake and Ollama is reachable on port 11434.",
+  muse_api_unsupported: "Update muse-inference to a version that provides its OpenAI-compatible API.",
+  muse_model_missing: "Check the model ID with GET /v1/models on the laptop.",
+  provider_unavailable: "Check that the configured local model server is awake and reachable.",
   target_denied: "Check that the laptop address differs from the Pi and gateway.",
-  timeout: "Ollama exceeded the time budget. Try a smaller model or load it first.",
+  timeout: "The local model exceeded the time budget. Try a smaller model or load it first.",
 };
 
 type Attempt = {
@@ -20,7 +22,7 @@ type Attempt = {
   error_code: string | null;
 };
 type History = {
-  provider: "disabled" | "fake" | "openai" | "ollama";
+  provider: "disabled" | "fake" | "openai" | "ollama" | "muse";
   manual_enabled: boolean;
   jobs: {
     id: number;
@@ -183,12 +185,14 @@ export function Investigations(props: Subject) {
         <h3>{forDevice ? "Optional review · Device history" : "Investigations"}</h3>
         <small>{history.provider === "fake" ? "Local simulation" :
           history.provider === "ollama" ? "Ollama · Local network" :
+          history.provider === "muse" ? "Muse Inference · Local network" :
           history.provider === "openai" ? "OpenAI · sanitized evidence" : "Disabled"}</small>
       </div>
       {forDevice && history.manual_enabled && checkId && (
         <small>{history.provider === "openai"
           ? "Sends a minimized copy of this comparison to OpenAI. Charges may apply."
           : history.provider === "ollama" ? "Sends minimized evidence to the configured laptop. No cloud fallback."
+          : history.provider === "muse" ? "Sends minimized evidence to the configured laptop. No cloud fallback."
           : "Review this comparison with the local simulation."}</small>
       )}
       {history.manual_enabled && offset === 0 && !busy && (!forDevice || checkId) && (
@@ -210,7 +214,7 @@ export function Investigations(props: Subject) {
               <button aria-expanded={audit?.id === run.id} onClick={() => select(run.id)}>
                 #{run.id} · {run.model} · {run.status} {run.error_code} · {stamp(run.started_at)}
               </button>
-              {job.provider === "ollama" && run.error_code && localErrors[run.error_code] &&
+              {["ollama", "muse"].includes(job.provider) && run.error_code && localErrors[run.error_code] &&
                 <small>{localErrors[run.error_code]}</small>}
               {audit?.id === run.id && <AuditTrail audit={audit} />}
             </div>

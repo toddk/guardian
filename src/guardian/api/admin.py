@@ -48,6 +48,7 @@ class Update(BaseModel):
     authorize_network: bool = False
     authorize_cloud: bool = False
     authorize_ollama: bool = False
+    authorize_muse: bool = False
     confirm_expiry: bool = False
 
 
@@ -234,6 +235,10 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                     and any(k.startswith(("agent_", "ollama_")) for k in changed)
                     and not data.authorize_ollama):
                 raise HTTPException(403, "confirm_ollama")
+            if (config.agent_provider == "muse"
+                    and any(k.startswith(("agent_", "muse_")) for k in changed)
+                    and not data.authorize_muse):
+                raise HTTPException(403, "confirm_muse")
             if (config.agent_provider == "openai" and any(k.startswith("agent_") for k in changed)
                     and not data.authorize_cloud):
                 raise HTTPException(403, "confirm_cloud")
@@ -246,6 +251,9 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                 # Pin the destination even when it happens to match a YAML default.
                 overrides.update(agent_provider="ollama", ollama_host=config.ollama_host,
                                  ollama_model=config.ollama_model)
+            if config.agent_provider == "muse":
+                overrides.update(agent_provider="muse", muse_host=config.muse_host,
+                                 muse_model=config.muse_model)
             if config.live and config.live.restriction_control:
                 overrides.update(allowed_hosts=after["allowed_hosts"])
             overrides["_network"] = network(base)
@@ -256,10 +264,11 @@ def register_admin(app: FastAPI, store: Engine, base: Settings, token: str) -> N
                 """), {"revision": data.revision, "raw": json.dumps(overrides), "salt": row.salt})
                 if revision is None:
                     raise HTTPException(409, "settings_changed")
-                if changed.intersection({"agent_provider", "ollama_host", "ollama_model"}):
+                if changed.intersection({"agent_provider", "ollama_host", "ollama_model",
+                                         "muse_host", "muse_model"}):
                     db.execute(text("""
                         UPDATE jobs SET status='cancelled'
-                        WHERE provider='ollama' AND status IN ('queued','deferred')
+                        WHERE provider IN ('ollama','muse') AND status IN ('queued','deferred')
                     """))
                 for key in set(after["integrations"]) ^ set(before["integrations"]):
                     forget(db, key)

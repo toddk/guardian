@@ -107,13 +107,15 @@ export function Assistant({thread, close, settings, reset}: {
 
   return <Modal title="Ask Guardian" className="assistant" close={close}>
     {error && <p role="alert">{error} <button onClick={refresh}>Refresh</button></p>}
-    {!chat ? !error && <p>Loading…</p> : !["ollama","fake"].includes(chat.provider) ? <>
-      <p>Choose Ollama in Settings → Investigations to ask about network history.
+    {!chat ? !error && <p>Loading…</p> : !["ollama","muse","fake"].includes(chat.provider) ? <>
+      <p>Choose Ollama or Muse Inference in Settings → Investigations to ask about network history.
         Questions stay off cloud providers. The simulator also works offline.</p>
       <button onClick={settings}>Open Settings</button>
     </> : <>
       <div className="row">
-        <small>{chat.provider === "fake" ? "Offline simulation · Sample responses" : "Local Ollama · No cloud fallback"}</small>
+        <small>{chat.provider === "fake" ? "Offline simulation · Sample responses" :
+          chat.provider === "muse" ? "Local Muse Inference · No cloud fallback" :
+          "Local Ollama · No cloud fallback"}</small>
         {!!last && <button disabled={busy} onClick={clear}>Clear conversation</button>}
       </div>
       <div className="transcript" ref={transcript}>

@@ -88,8 +88,9 @@ The first worker start applies retention to existing data.
 ## Optional investigations
 
 [Run Ollama on your laptop](docs/ollama.md) to investigate incidents on your LAN.
-Choose **Settings → Investigations → Ollama · Local network**. Guardian sends
-minimized evidence to that laptop and never escalates an Ollama job to OpenAI.
+For Muse Glimmer, use the separate [Muse Inference setup](docs/muse-inference.md).
+Choose the matching local provider in **Settings → Investigations**. Guardian sends
+minimized evidence to that laptop and never escalates a local-model job to OpenAI.
 You can also [simulate investigations or configure OpenAI](docs/investigations.md).
 Investigations are disabled by default. The dashboard shows evidence,
 recommendations and tool history for each attempt. On an existing Pi,
