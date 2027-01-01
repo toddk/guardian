@@ -69,7 +69,7 @@ class Dispatcher:
             opening = json.loads(row.opening)
             if row.type == "history_review":
                 saved = Snapshot.model_validate(opening[0])
-                if config.agent_provider not in ("ollama", "fake") or saved.destination != destination(config):
+                if config.agent_provider not in ("ollama", "muse", "fake") or saved.destination != destination(config):
                     raise Denied("settings_changed")
                 self.kind = "history_review"
                 self.targets.clear()

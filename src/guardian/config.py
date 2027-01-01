@@ -38,7 +38,10 @@ class Settings(BaseModel):
         pattern=(r"^([a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*"
                  r"(:[a-zA-Z0-9][a-zA-Z0-9._-]*)?$"),
     )
-    agent_provider: Literal["disabled", "fake", "openai", "ollama"] = "disabled"
+    muse_host: str = Field(default="", max_length=15)
+    muse_model: str = Field(default="glimmer_1_5", max_length=80,
+                            pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+    agent_provider: Literal["disabled", "fake", "openai", "ollama", "muse"] = "disabled"
     agent_auto: bool = Field(default=True, strict=True)
     agent_active_probes: bool = Field(default=False, strict=True)
     agent_token_limit: int = Field(default=32000, ge=1, le=100000)
@@ -60,10 +63,16 @@ class Settings(BaseModel):
             raise ValueError("cloud investigations require live mode")
         if self.agent_provider == "ollama" and not self.ollama_host:
             raise ValueError("Ollama requires an authorized laptop address")
+        if self.agent_provider == "muse" and not self.muse_host:
+            raise ValueError("Muse Inference requires an authorized laptop address")
         if self.ollama_host:
             host = IPv4Address(self.ollama_host)
             if not self.live or not self.live.permitted(host) or host == self.live.gateway:
                 raise ValueError("Ollama must be on the authorized LAN")
+        if self.muse_host:
+            host = IPv4Address(self.muse_host)
+            if not self.live or not self.live.permitted(host) or host == self.live.gateway:
+                raise ValueError("Muse Inference must be on the authorized LAN")
         if "cloud" in self.ollama_model.lower():
             raise ValueError("choose a local Ollama model")
         if self.live and self.fixture_outage:

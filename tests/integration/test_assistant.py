@@ -108,18 +108,57 @@ async def test_conversation_and_redaction(store, scope, monkeypatch):
             assert db.scalar(text("SELECT count(*) FROM probe_results")) == 1
 
 
-@pytest.mark.parametrize("provider", ["disabled", "openai", "fake"])
+async def test_muse_inference_history_question(store, scope, monkeypatch):
+    config = Settings(mode="live", live=scope, agent_provider="muse",
+                      muse_host="192.168.1.50", agent_auto=False)
+    thread = str(uuid4())
+    requests = []
+
+    async def respond(self, req):
+        requests.append(req.url.path)
+        assert req.url.host == config.muse_host and req.url.port == 8000
+        if req.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "glimmer_1_5"}]})
+        body = json.loads(req.content)
+        context = json.loads(body["messages"][1]["content"])
+        assert context["kind"] == "history_review"
+        assert not any(value in req.content for value in (b"private.example", b"9.9.9.9", b"eth0"))
+        decision = await Fake().next(context, 32000)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": decision.model_dump_json()}}],
+            "usage": {"prompt_tokens": 200, "completion_tokens": 80},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr("guardian.agent.muse.linux.source_address", lambda *a, **kw: "192.168.1.73")
+    async with client(config, store) as api:
+        headers = await enroll(api, store, thread)
+        response = await api.post(PATH, headers=headers, json={
+            "question": "How reliable was DNS?", "thread": thread, "days": 1})
+        assert response.status_code == 202
+        assert await investigate(store, config)
+        answer = (await api.get(PATH, params={"thread": thread})).json()
+        assert answer["provider"] == "muse"
+        assert answer["turns"][0]["status"] == "completed"
+        assert "Simulation · dns." in answer["turns"][0]["answer"]["summary"]
+    assert requests == ["/v1/models", "/v1/chat/completions"]
+
+
+@pytest.mark.parametrize("provider", ["disabled", "openai", "fake", "muse"])
 async def test_chat_provider_and_tools(store, scope, provider):
-    config = Settings(mode="live", live=scope, agent_provider=provider, agent_active_probes=True)
+    config = Settings(mode="live", live=scope, agent_provider=provider, agent_active_probes=True,
+                      muse_host="192.168.1.50" if provider == "muse" else "")
     thread = str(uuid4())
     async with client(config, store) as api:
         headers = await enroll(api, store, thread)
         response = await api.post(PATH, headers=headers, json={
             "question": "Start probes", "thread": thread, "days": 7})
-        if provider != "fake":
+        if provider not in ("fake", "muse"):
             assert response.status_code == 403
             return
         assert response.status_code == 202
+        if provider == "muse":
+            return
 
         class Unsafe(Fake):
             async def next(self, context, remaining):

@@ -76,6 +76,7 @@ const errors: Record<string, string> = {
   confirm_integrations: "Confirm authorization before enabling a new integration.",
   confirm_network: "Confirm authorization for network targets and discovery.",
   confirm_ollama: "Confirm permission to send minimized evidence to the local Ollama server.",
+  confirm_muse: "Confirm permission to send minimized evidence to the local Muse Inference server.",
   confirm_cloud: "Confirm cloud use and possible charges.",
   confirm_expiry: "Confirm that older records may be removed.",
   invalid_settings: "Check the time zone, targets and intervals. Active discovery needs inventory collection every 60 seconds or longer.",
@@ -203,7 +204,8 @@ function Preferences({ data, refresh, close }: SettingsProps) {
       await send("settings", { revision: panel!.revision, changes, password: fields.get("password") ?? "",
         authorize_integrations: fields.has("integration_consent"),
         authorize_network: fields.has("network"), authorize_cloud: fields.has("cloud"),
-        authorize_ollama: fields.has("ollama"), confirm_expiry: fields.has("expiry") });
+        authorize_ollama: fields.has("ollama"), authorize_muse: fields.has("muse"),
+        confirm_expiry: fields.has("expiry") });
       report("Saved. The worker applies changes between checks.");
       choose(undefined);
       reload(n => n+1);
@@ -211,6 +213,8 @@ function Preferences({ data, refresh, close }: SettingsProps) {
     } catch (err) {
       if (selected === "ollama" && tab === "Investigations" && err instanceof Error && err.message === errors.invalid_settings)
         report("Check the laptop IPv4 address, local model tag and budgets. Use a host on the approved subnet other than the gateway.");
+      else if (selected === "muse" && tab === "Investigations" && err instanceof Error && err.message === errors.invalid_settings)
+        report("Check the laptop IPv4 address, Muse model ID and budgets. Use a host on the approved subnet other than the gateway.");
       else report(err instanceof Error ? err.message : "Request failed.");
     } finally { saving(false); }
   }
@@ -292,6 +296,7 @@ function Preferences({ data, refresh, close }: SettingsProps) {
           <label>Provider<select name="agent_provider" value={String(selected)} onChange={e => choose(e.target.value)}>
             <option value="disabled">Disabled</option><option value="fake">Local simulation</option>
             {panel.interface && <option value="ollama">Ollama · Local network</option>}
+            {panel.interface && <option value="muse">Muse Inference · Local network</option>}
             {panel.interface && <option value="openai">OpenAI · Cloud</option>}
           </select></label>
           {selected === "openai" && field("agent_model", "Model ID (blank uses the worker default)")}
@@ -308,6 +313,20 @@ function Preferences({ data, refresh, close }: SettingsProps) {
             <small>Use the laptop’s address on the approved subnet. Guardian connects over unencrypted HTTP on port 11434. Restrict access to the Pi.</small>
             <small>Start Ollama with OLLAMA_NO_CLOUD=1. Guardian checks local-only mode before sending evidence. There is no cloud fallback.</small>
             <label><input name="ollama" type="checkbox" /> I authorize sending minimized evidence to this laptop via {panel.interface}.</label>
+          </fieldset>}
+          {selected === "muse" && <fieldset className="local-model">
+            <legend>Muse Inference server</legend>
+            <label>Laptop IPv4 address
+              <input name="muse_host" required maxLength={15} inputMode="decimal"
+                placeholder="192.168.1.50" defaultValue={String(values.muse_host)} />
+            </label>
+            <label>Model ID from Muse Inference
+              <input name="muse_model" required maxLength={80} placeholder="glimmer_1_5"
+                defaultValue={String(values.muse_model)} />
+            </label>
+            <small>Muse Glimmer runs locally with muse-inference. Guardian uses its HTTP API on port 8000 and does not send evidence to a cloud provider. Restrict access to the Pi.</small>
+            <small>Guardian requests JSON output, but Muse does not enforce Guardian’s schema; every response is still validated and tool calls are policy-checked locally.</small>
+            <label><input name="muse" type="checkbox" /> I authorize sending minimized evidence to this laptop via {panel.interface}.</label>
           </fieldset>}
           {field("agent_auto", "Queue investigations automatically")}
           {field("agent_active_probes", "Allow bounded diagnostic probes")}

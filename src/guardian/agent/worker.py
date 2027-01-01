@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from guardian.agent.muse import MuseProvider
 from guardian.agent.ollama import OllamaProvider
 from guardian.agent.providers import Fake, OpenAIProvider, Provider
 from guardian.agent.queue import claim, finish
@@ -26,6 +27,8 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
     if provider is None:
         if settings.agent_provider == "ollama" and settings.live:
             provider = OllamaProvider(settings.live, settings.ollama_host, settings.ollama_model)
+        elif settings.agent_provider == "muse" and settings.live:
+            provider = MuseProvider(settings.live, settings.muse_host, settings.muse_model)
         elif settings.agent_provider == "openai":
             provider = OpenAIProvider(settings.agent_model)
         elif settings.agent_provider == "fake":
@@ -39,6 +42,8 @@ async def investigate(engine: Engine, settings: Settings, provider: Provider | N
                 or current.agent_model != settings.agent_model
                 or current.ollama_host != settings.ollama_host
                 or current.ollama_model != settings.ollama_model
+                or current.muse_host != settings.muse_host
+                or current.muse_model != settings.muse_model
                 or current.agent_active_probes != settings.agent_active_probes
                 or current.live != settings.live):
             raise Denied("settings_changed")

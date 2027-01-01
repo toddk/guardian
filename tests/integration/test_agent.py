@@ -516,6 +516,98 @@ async def test_ollama_never_retries_in_cloud(store, scope):
     assert query(store, "SELECT status FROM jobs")[0] == "cancelled"
 
 
+def muse_laptop(scope, **options):
+    return Settings(mode="live", live=scope, agent_provider="muse",
+                    muse_host="192.168.1.50", **options)
+
+
+async def test_muse_inference_multistep_sanitized_and_audited(store, scope, monkeypatch):
+    config = muse_laptop(scope)
+    outage(store, config)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-secret")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid")
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid")
+    paths = []
+
+    async def intercept(self, request):
+        assert request.url.host == config.muse_host and request.url.port == 8000
+        assert "authorization" not in request.headers
+        assert not any(v in request.content for v in (b"synthetic-secret", b"192.0.2.1", b"demo0"))
+        paths.append(request.url.path)
+        if request.method == "GET":
+            assert request.url.path == "/v1/models" and not request.content
+            return httpx.Response(200, json={"data": [{"id": "glimmer_1_5"}]})
+        assert request.method == "POST" and request.url.path == "/v1/chat/completions"
+        body = json.loads(request.content)
+        assert body["model"] == "glimmer_1_5" and body["stream"] is False
+        assert body["response_format"] == {"type": "json_object"}
+        assert body["reasoning_effort"] == "low" and body["max_tokens"] <= 1200
+        context = json.loads(body["messages"][1]["content"])
+        decision = await Fake().next(context, 32000)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": decision.model_dump_json()}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 50},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    with patch("guardian.agent.muse.linux.source_address", return_value="192.168.1.73") as source, \
+            patch("guardian.agent.worker.OpenAIProvider") as cloud:
+        assert await investigate(store, config)
+        cloud.assert_not_called()
+        source.assert_called_with(scope, connected_only=True)
+    assert paths == ["/v1/models", "/v1/chat/completions"] * 3
+    assert query(store, "SELECT model,status,input_tokens,output_tokens FROM agent_runs") == (
+        "glimmer_1_5", "completed", 360, 150)
+    assert query(store, "SELECT count(*) FROM tool_executions")[0] == 3
+
+
+@pytest.mark.parametrize(("case", "error", "posts"), [
+    ("unsupported", "muse_api_unsupported", 0),
+    ("missing", "muse_model_missing", 0),
+    ("offline", "provider_unavailable", 0),
+    ("redirect", "provider_unavailable", 0),
+    ("malformed", "invalid_output", 1),
+    ("oversize", "invalid_output", 1),
+    ("self", "target_denied", 0),
+])
+async def test_muse_inference_fails_closed(store, scope, monkeypatch, case, error, posts):
+    config = muse_laptop(scope)
+    outage(store, config)
+    requests = []
+
+    async def intercept(self, request):
+        requests.append(str(request.url))
+        if case == "offline":
+            raise httpx.ConnectError("fixture")
+        if request.method == "GET":
+            if case == "unsupported":
+                return httpx.Response(404)
+            if case == "redirect":
+                return httpx.Response(307, headers={"Location": "https://external.invalid/"})
+            ids = [] if case == "missing" else ["glimmer_1_5"]
+            return httpx.Response(200, json={"data": [{"id": model} for model in ids]})
+        if case == "oversize":
+            return httpx.Response(200, content=b"x" * 65537)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": "{"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 2},
+        })
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
+    source = config.muse_host if case == "self" else "192.168.1.73"
+    with patch("guardian.agent.muse.linux.source_address", return_value=source), \
+            patch("guardian.agent.worker.OpenAIProvider") as cloud:
+        assert await investigate(store, config)
+        cloud.assert_not_called()
+    expected = [] if case == "self" else ["http://192.168.1.50:8000/v1/models"]
+    if case in ("malformed", "oversize"):
+        expected.append("http://192.168.1.50:8000/v1/chat/completions")
+    assert requests == expected
+    assert sum(url.endswith("/v1/chat/completions") for url in requests) == posts
+    assert query(store, "SELECT error_code FROM agent_runs")[0] == error
+    assert query(store, "SELECT provider FROM jobs")[0] == "muse"
+
+
 async def test_local_permission_revoked_between_turns(store, scope, monkeypatch):
     config = laptop(scope)
     outage(store, config)

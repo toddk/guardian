@@ -39,7 +39,8 @@ class Snapshot(BaseModel):
 
 
 def destination(config: Settings) -> str:
-    identity = [config.agent_provider, config.ollama_host, config.ollama_model]
+    identity = [config.agent_provider, config.ollama_host, config.ollama_model,
+                config.muse_host, config.muse_model]
     return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
 
